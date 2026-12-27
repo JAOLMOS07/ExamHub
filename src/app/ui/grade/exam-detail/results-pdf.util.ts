@@ -13,7 +13,7 @@ import {
   strengthsAndWeaknesses,
 } from "../../../core/domain/reportStats";
 import { ItemAnalysis } from "../../../core/domain/psychometrics";
-import { testBarColor } from "../../shared/test-colors";
+import { levelColor, levelColorLegend, testBarColor } from "../../shared/test-colors";
 import { pdfToBlob, saveFile } from "../../../core/utils/fileShare.util";
 
 (pdfMake as any).vfs = pdfFonts.pdfMake.vfs;
@@ -120,7 +120,6 @@ export async function exportResultsPdf(
 
 const MUTED = "#64748b";
 const INK = "#0f172a";
-const LEVEL_COLORS = ["#ef4444", "#f59e0b", "#3b82f6", "#10b981"];
 
 function kpi(label: string, value: string, hint?: string): any {
   return {
@@ -152,7 +151,7 @@ function levelBar(pcts: number[], width: number): any {
   const shapes = pcts
     .map((p, i) => {
       const w = (width * p) / 100;
-      const rect = { type: "rect", x, y: 0, w, h: 12, color: LEVEL_COLORS[i] ?? "#94a3b8" };
+      const rect = { type: "rect", x, y: 0, w, h: 12, color: levelColor(i) };
       x += w;
       return rect;
     })
@@ -552,7 +551,7 @@ export function institutionalReportDoc(input: InstitutionalReportInput): TDocume
       layout: "lightHorizontalLines",
     });
     content.push({
-      text: "Rojo: nivel 1 · Ámbar: nivel 2 · Azul: nivel 3 · Verde: nivel 4 (en Inglés: A-, A1, A2, B1). La última columna es el promedio 0–100.",
+      text: `${levelColorLegend()} (en Inglés: ${getTest("ingles")?.levelLabels.join(", ")}). La última columna es el promedio 0–100.`,
       fontSize: 7,
       color: MUTED,
       margin: [0, 4, 0, 0],

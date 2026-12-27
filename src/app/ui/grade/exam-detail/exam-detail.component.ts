@@ -16,7 +16,7 @@ import { ItemAnalysis, analyzeItems, itemFlags } from "../../../core/domain/psyc
 import { SABER11_TESTS, getCompetency, getTest } from "../../../core/domain/taxonomy/saber11";
 import { ALPHABET } from "../../../core/utils/alphabet.const";
 import { MODULES } from "../../routes.constants";
-import { testBarColor } from "../../shared/test-colors";
+import { levelColor, testBarColor } from "../../shared/test-colors";
 import { SharedModule } from "../../shared/shared.module";
 import { TourButtonComponent } from "../../shared/help/help.components";
 import { exportInstitutionalReport, exportResultsPdf, exportStudentReports } from "./results-pdf.util";
@@ -50,6 +50,7 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
   readonly FLAG_LABEL = FLAG_LABEL;
   readonly getTest = getTest;
   readonly barColor = testBarColor;
+  readonly levelColor = levelColor;
 
   exam: Assessment | null = null;
   responses: ResponseDoc[] = [];
