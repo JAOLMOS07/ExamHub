@@ -7,7 +7,7 @@ import {
   PAGE_W_PT,
 } from "../utils/omrLayout.const";
 import { Point, SheetPage, legacySheetPage } from "../domain/answerSheetLayout";
-import { Corner, pickCornerSquares, pickMarked } from "../domain/markDetection";
+import { Corner, RowReading, pickCornerSquares, readSheet } from "../domain/markDetection";
 
 /**
  * ========================================================================
@@ -27,7 +27,7 @@ import { Corner, pickCornerSquares, pickMarked } from "../domain/markDetection";
  *    Los valores default funcionan razonablemente con fotos de
  *    celular medianamente buenas. Si el motor falla con muchas
  *    fotos reales, ajustá las constantes (sobre todo BUBBLE_*_PX
- *    y FILL_THRESHOLD).
+ *    y los umbrales de oscuridad de markDetection.ts).
  * ========================================================================
  */
 
@@ -76,6 +76,8 @@ export interface OmrResult {
   detectedRows: number;
   /** Cuántas fiduciales se detectaron (4 = ideal, <4 = degradado). */
   fiducialsFound: number;
+  /** Preguntas cuya lectura es dudosa y el docente debe confirmar. */
+  review: Set<number>;
 }
 
 /** Resultado de leer UNA página de la hoja (v1 o v2). */
@@ -88,6 +90,8 @@ export interface SheetReadResult {
   code: string | null;
   previewDataUrl: string;
   fiducialsFound: number;
+  /** Preguntas cuya lectura es dudosa y el docente debe confirmar. */
+  review: Set<number>;
 }
 
 /** Error del pipeline con mensaje en español para mostrar al usuario. */
@@ -270,6 +274,7 @@ export class OmrService {
       previewDataUrl: read.previewDataUrl,
       detectedRows: gradable.size,
       fiducialsFound: read.fiducialsFound,
+      review: read.review,
     };
   }
 
@@ -356,42 +361,44 @@ export class OmrService {
           return { idx, x, y, v: this.measureFill(cv, warpedGray, x, y, sampleRadius) };
         });
 
-      const answers = new Map<number, DetectedAnswer>();
-      for (const q of page.questions) {
-        if (q.bubbles.length === 0) continue;
-        if (gradable && !gradable.has(q.index)) continue;
-        const fills = sampleRow(q.bubbles);
-        const pick = pickMarked(fills.map((f) => f.v));
-        const detected: DetectedAnswer =
-          pick === "MULTI" ? "MULTI" : pick === null ? null : letters[pick] ?? null;
-        answers.set(q.index, detected);
+      const questions = page.questions.filter(
+        (q) => q.bubbles.length > 0 && (!gradable || gradable.has(q.index))
+      );
+      const questionFills = questions.map((q) => sampleRow(q.bubbles));
+      const codeFills = page.codeColumns.map((column) => sampleRow(column));
+      const readings = readSheet(
+        [...questionFills, ...codeFills].map((fills) => fills.map((f) => f.v))
+      );
+      const addMarks = (fills: { idx: number; x: number; y: number }[], reading: RowReading) =>
         fills.forEach((f) =>
           marks.push({
             x: f.x,
             y: f.y,
-            state: pick === "MULTI" ? "multi" : pick === f.idx ? "marked" : "empty",
+            state: reading.pick === "MULTI" ? "multi" : reading.pick === f.idx ? "marked" : "empty",
+            review: reading.review,
           })
         );
-      }
 
-      // 6. Código del estudiante: un dígito por columna.
-      const codeDigits = page.codeColumns.map((column) => {
-        const fills = sampleRow(column);
-        const pick = pickMarked(fills.map((f) => f.v));
-        fills.forEach((f) =>
-          marks.push({
-            x: f.x,
-            y: f.y,
-            state: pick === "MULTI" ? "multi" : pick === f.idx ? "marked" : "empty",
-          })
-        );
-        return typeof pick === "number" ? pick : null;
+      const answers = new Map<number, DetectedAnswer>();
+      const review = new Set<number>();
+      questions.forEach((q, n) => {
+        const { pick, review: doubtful } = readings[n];
+        answers.set(q.index, pick === "MULTI" ? "MULTI" : pick === null ? null : letters[pick] ?? null);
+        if (doubtful) review.add(q.index);
+        addMarks(questionFills[n], readings[n]);
+      });
+
+      // 6. Código del estudiante: un dígito por columna; uno dudoso queda vacío.
+      const codeDigits = codeFills.map((fills, n) => {
+        const reading = readings[questions.length + n];
+        addMarks(fills, reading);
+        return typeof reading.pick === "number" && !reading.review ? reading.pick : null;
       });
       const code =
         codeDigits.length > 0 && codeDigits.every((d) => d !== null)
           ? codeDigits.join("")
           : null;
-      log(`muestreo OK (${answers.size} preguntas, código ${code ?? "—"})`);
+      log(`muestreo OK (${answers.size} preguntas, ${review.size} por revisar, código ${code ?? "—"})`);
 
       return {
         answers,
@@ -399,6 +406,7 @@ export class OmrService {
         code,
         previewDataUrl: this.renderDeterministicPreview(cv, warped, marks, sampleRadius),
         fiducialsFound: fiducials.length,
+        review,
       };
     } finally {
       // Sin esto, varios runs seguidos agotan la memoria del wasm.
@@ -712,7 +720,8 @@ export class OmrService {
 
   /**
    * Renderiza el canónico con overlay de las burbujas muestreadas:
-   * verde = marcada, rojo = doble marca, naranja = vacía.
+   * verde = marcada, rojo = doble marca, azul = vacía y amarillo = fila
+   * por revisar (más gruesa la burbuja sugerida). El canónico es RGBA.
    */
   private renderDeterministicPreview(
     cv: any,
@@ -723,12 +732,13 @@ export class OmrService {
     const out = new cv.Mat();
     warped.copyTo(out);
     for (const m of marks) {
-      const [color, thickness] =
-        m.state === "marked"
-          ? [new cv.Scalar(0, 200, 0, 255), 3]
-          : m.state === "multi"
-          ? [new cv.Scalar(0, 0, 220, 255), 2]
-          : [new cv.Scalar(0, 140, 255, 255), 1];
+      const [color, thickness] = m.review
+        ? [new cv.Scalar(245, 158, 11, 255), m.state === "empty" ? 1 : 3]
+        : m.state === "marked"
+        ? [new cv.Scalar(0, 200, 0, 255), 3]
+        : m.state === "multi"
+        ? [new cv.Scalar(220, 0, 0, 255), 2]
+        : [new cv.Scalar(0, 140, 255, 255), 1];
       cv.circle(
         out,
         new cv.Point(Math.round(m.x), Math.round(m.y)),
@@ -748,4 +758,5 @@ interface PreviewMark {
   x: number;
   y: number;
   state: "marked" | "multi" | "empty";
+  review: boolean;
 }
