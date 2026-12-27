@@ -21,6 +21,7 @@ import {
   Student,
 } from "../models/org.model";
 import { StudentRow } from "../domain/studentsCsv";
+import { planStudentImport } from "../domain/studentCodes";
 import { TenantService } from "./tenant.service";
 
 const BATCH_LIMIT = 400;
@@ -154,9 +155,10 @@ export class OrgService {
   }
 
   /**
-   * Importa (o actualiza por código) un listado de estudiantes. Los
-   * grupos que no existan se crean con el nombre indicado en la fila.
-   * Devuelve cuántos se crearon/actualizaron.
+   * Importa (o actualiza por código dentro del año) un listado de
+   * estudiantes. Los grupos que no existan se crean con el nombre
+   * indicado en la fila. Las filas cuyo código ya está repetido en el
+   * año se omiten y se devuelven en `conflicts`.
    */
   async importStudents(
     rows: StudentRow[],
@@ -166,14 +168,14 @@ export class OrgService {
       existing: Student[];
       groups: Group[];
     }
-  ): Promise<{ created: number; updated: number; groupsCreated: number }> {
+  ): Promise<{ created: number; updated: number; groupsCreated: number; conflicts: string[] }> {
     const orgId = await this.tenant.requireOrgId();
     const groupByName = new Map(
       opts.groups
         .filter((g) => g.year === opts.year)
         .map((g) => [g.name.trim().toLowerCase(), g.id])
     );
-    const byCode = new Map(opts.existing.map((s) => [s.code, s]));
+    const plan = planStudentImport(rows, opts.existing, opts.year);
     let groupsCreated = 0;
     let created = 0;
     let updated = 0;
@@ -187,7 +189,7 @@ export class OrgService {
       ops = 0;
     };
 
-    for (const row of rows) {
+    for (const { row, existingId } of plan.rows) {
       let groupId = opts.defaultGroupId;
       if (row.group) {
         const key = row.group.trim().toLowerCase();
@@ -201,9 +203,8 @@ export class OrgService {
           groupsCreated++;
         }
       }
-      const existing = byCode.get(row.code);
-      const ref = existing
-        ? doc(this.firestore, `orgs/${orgId}/students/${existing.id}`)
+      const ref = existingId
+        ? doc(this.firestore, `orgs/${orgId}/students/${existingId}`)
         : doc(collection(this.firestore, `orgs/${orgId}/students`));
       batch.set(ref, {
         code: row.code,
@@ -213,11 +214,11 @@ export class OrgService {
         active: true,
       } satisfies Omit<Student, "id">);
       ops++;
-      existing ? updated++ : created++;
+      existingId ? updated++ : created++;
       if (ops >= BATCH_LIMIT) await flush();
     }
     await flush();
-    return { created, updated, groupsCreated };
+    return { created, updated, groupsCreated, conflicts: plan.conflicts };
   }
 }
 
