@@ -14,7 +14,8 @@ import { Corner, pickCornerSquares, pickMarked } from "../domain/markDetection";
  *  OmrService — Optical Mark Recognition para hojas de respuestas ExamHub
  * ------------------------------------------------------------------------
  *  Carga OpenCV.js perezosamente (~9MB, solo cuando el profe usa el
- *  auto-grading) y corre el pipeline:
+ *  auto-grading) desde la propia app: el service worker lo precarga al
+ *  instalarse, así que califica sin internet. Corre el pipeline:
  *
  *      foto → grayscale → threshold → fiducials → warp →
  *      Hough circles → fill check → DetectedAnswer[]
@@ -56,6 +57,10 @@ const FIDUCIAL_TARGETS = {
 
 
 const PDF_PAGE_WIDTH_PT = PAGE_W_PT;
+
+/** OpenCV.js servido por la app (copiado de @techstark/opencv-js en el
+ *  build; ver angular.json y el grupo "motor-calificacion" del ngsw). */
+const OPENCV_SCRIPT_URL = "vendor/opencv/opencv.js";
 
 /** Ancho máximo de la imagen antes de procesar. Fotos de celulares
  *  modernos pueden venir a 4000+ px de ancho — procesar eso completo
@@ -194,7 +199,7 @@ export class OmrService {
           if (performance.now() - startedAt > TIMEOUT_MS) {
             finishErr(
               new OmrError(
-                "El motor de visión está tardando demasiado. Revisá tu conexión a internet."
+                "El motor de visión está tardando demasiado. Recargá la página y reintentá."
               )
             );
             return;
@@ -204,31 +209,10 @@ export class OmrService {
         tick();
       };
 
-      // Hook de Module.onRuntimeInitialized — esta es la señal
-      // oficial de que el wasm terminó de compilarse. Combinado con
-      // el polling cubrimos todos los escenarios.
-      w.Module = w.Module || {};
-      const prevHook = w.Module.onRuntimeInitialized;
-      w.Module.onRuntimeInitialized = () => {
-        log("Module.onRuntimeInitialized disparado");
-        if (typeof prevHook === "function") {
-          try {
-            prevHook();
-          } catch {
-            /* ignore */
-          }
-        }
-        // Damos un tick para que el binding de cv.Mat termine
-        // de exponerse, después validamos el ready completo.
-        setTimeout(() => {
-          if (this.isCvFullyReady(w.cv)) finishOk();
-        }, 0);
-      };
-
       log("inyectando script de OpenCV.js…");
       const script = document.createElement("script");
       script.async = true;
-      script.src = "https://docs.opencv.org/4.8.0/opencv.js";
+      script.src = OPENCV_SCRIPT_URL;
 
       script.onload = () => {
         log("script cargado, esperando inicialización del wasm");
@@ -238,7 +222,7 @@ export class OmrService {
       script.onerror = () =>
         finishErr(
           new OmrError(
-            "No pudimos descargar el motor de visión. Verificá tu conexión y reintentá."
+            "No pudimos cargar el motor de visión. Abrí ExamHub una vez con internet para dejarlo listo sin conexión y reintentá."
           )
         );
 
