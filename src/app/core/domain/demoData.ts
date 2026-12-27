@@ -7,10 +7,13 @@
 import { KeyEntry } from "../models/assessment.model";
 import { DetectedAnswer } from "../models/gradedExam.model";
 import { createRng, Rng } from "./rng";
+import { freeStudentCodes } from "./studentCodes";
 
 export const DEMO_TAG = "(ejemplo)";
 export const DEMO_FOLDER = "Ejemplo · Saber 11";
 export const DEMO_ASSESSMENT_PREFIX = "[Ejemplo]";
+/** Primer código de los estudiantes de ejemplo. */
+export const DEMO_CODE_START = 110001;
 
 const FIRST = [
   "Valentina", "Santiago", "Mariana", "Samuel", "Isabella", "Matías", "Sofía", "Sebastián",
@@ -32,9 +35,18 @@ export interface DemoStudent {
   ability: number;
 }
 
-/** `perGroup` estudiantes en cada grupo, nombres sin repetir. */
-export function demoStudents(groups: string[], perGroup: number, seed = 2026): DemoStudent[] {
+/**
+ * `perGroup` estudiantes en cada grupo, nombres sin repetir. Los
+ * códigos saltan los de `takenCodes` (estudiantes que ya existen).
+ */
+export function demoStudents(
+  groups: string[],
+  perGroup: number,
+  takenCodes: Iterable<string> = [],
+  seed = 2026
+): DemoStudent[] {
   const rng = createRng(seed);
+  const codes = freeStudentCodes(takenCodes, DEMO_CODE_START, groups.length * perGroup);
   const used = new Set<string>();
   const out: DemoStudent[] = [];
   groups.forEach((group, g) => {
@@ -48,7 +60,7 @@ export function demoStudents(groups: string[], perGroup: number, seed = 2026): D
       } while (used.has(name) || name.split(" ").slice(-2)[0] === name.split(" ").slice(-1)[0]);
       used.add(name);
       out.push({
-        code: String(110001 + out.length),
+        code: codes[out.length],
         fullName: name,
         group,
         // Cada grupo con un nivel medio distinto para que el reporte

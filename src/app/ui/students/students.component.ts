@@ -16,6 +16,9 @@ import {
   canManageAcademics,
 } from "../../core/models/org.model";
 import { parseStudentsCsv, StudentsParseResult } from "../../core/domain/studentsCsv";
+import { findCodeOwner } from "../../core/domain/studentCodes";
+
+const CONFLICT_TOAST_MS = 8000;
 
 /**
  * Grupos y estudiantes de la institución.
@@ -209,7 +212,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
       this.toast.warning("Código (solo dígitos) y nombre son obligatorios.", "ExamHub", 3500);
       return;
     }
-    const duplicate = this.students.find((s) => s.code === code && s.id !== this.studentForm.id);
+    const duplicate = findCodeOwner(this.students, code, this.year, this.studentForm.id);
     if (duplicate) {
       this.toast.warning(`El código ${code} ya es de ${duplicate.fullName}.`, "ExamHub", 3500);
       return;
@@ -250,7 +253,7 @@ export class StudentsComponent implements OnInit, OnDestroy {
     if (!this.importPreview || this.importPreview.rows.length === 0) return;
     const seats = this.org?.seats ?? 0;
     const newOnes = this.importPreview.rows.filter(
-      (r) => !this.students.some((s) => s.code === r.code)
+      (r) => !findCodeOwner(this.students, r.code, this.year)
     ).length;
     if (this.org?.kind === "school" && this.activeCount + newOnes > seats) {
       const ok = await this.confirm.ask({
@@ -275,6 +278,13 @@ export class StudentsComponent implements OnInit, OnDestroy {
         "ExamHub",
         4500
       );
+      if (r.conflicts.length > 0) {
+        this.toast.warning(
+          `No importamos ${r.conflicts.length} fila(s) porque su código ya está repetido en el listado: ${r.conflicts.join(", ")}. Corrige esos estudiantes a mano.`,
+          "ExamHub",
+          CONFLICT_TOAST_MS
+        );
+      }
       this.importText = "";
       this.importPreview = null;
       this.showImport = false;

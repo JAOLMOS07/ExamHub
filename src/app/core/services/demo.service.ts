@@ -106,8 +106,11 @@ export class DemoService {
     const { items } = await this.exams.importTree(["1"], root, "import");
 
     progress("Creando grupos y estudiantes…");
-    const fake = demoStudents(groupNames, plan.perGroup);
-    const groups = await firstValueFrom(this.org.groups$());
+    const [groups, existingStudents] = await Promise.all([
+      firstValueFrom(this.org.groups$()),
+      firstValueFrom(this.org.students$()),
+    ]);
+    const fake = demoStudents(groupNames, plan.perGroup, existingStudents.map((s) => s.code));
     await this.org.importStudents(
       fake.map((s) => ({ code: s.code, fullName: s.fullName, group: s.group })),
       { year, defaultGroupId: null, existing: [], groups }
