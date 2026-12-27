@@ -24,6 +24,7 @@ import { OmrError, OmrService } from "../../../core/services/omr.service";
 import { decodeQrPayload } from "../../../core/utils/qrPayload.util";
 import { computeSheetLayout } from "../../../core/domain/answerSheetLayout";
 import { isCorrectAnswer, scoreResponse, toScale } from "../../../core/domain/scoring";
+import { matchStudentByCode, normalizeStudentCode } from "../../../core/domain/studentCodes";
 import { getCompetency, getTest } from "../../../core/domain/taxonomy/saber11";
 import { MODULES } from "../../routes.constants";
 
@@ -44,8 +45,8 @@ interface Row {
  *   1. El docente toma o sube una o varias fotos (una por hoja).
  *   2. De cada foto se lee el QR → forma y número de página; el OMR
  *      llena las respuestas de esa página y el código del estudiante.
- *   3. El estudiante se identifica por su código contra el listado del
- *      colegio (o se elige a mano).
+ *   3. El estudiante se identifica por su código entre los estudiantes
+ *      de la evaluación (o se elige a mano).
  *   4. El docente revisa/corrige y guarda. El puntaje se calcula con la
  *      capa de dominio: total, por prueba, por competencia y global.
  */
@@ -70,6 +71,7 @@ export class GradingComponent implements OnInit, OnDestroy {
   selectedStudentId: string | null = null;
   studentName = "";
   readCode: string | null = null;
+  readCodeIssue: "missing" | "ambiguous" | null = null;
   studentSearch = "";
 
   maxScore = 5;
@@ -288,13 +290,20 @@ export class GradingComponent implements OnInit, OnDestroy {
   private qrStudentId: string | null = null;
   private pendingQrStudent: string | null = null;
 
-  private matchStudentByCode(code: string): void {
-    const norm = (c: string) => c.replace(/^0+/, "");
-    const found = this.students.find((s) => norm(s.code) === norm(code));
+  private identifyByCode(code: string): void {
+    const assessment = this.assessment!;
+    const match = matchStudentByCode(this.students, code, {
+      rosterStudentIds: assessment.roster?.map((r) => r.studentId),
+      groupIds: assessment.groupIds,
+      year: new Date(assessment.createdAt ?? Date.now()).getFullYear(),
+    });
     this.readCode = code;
-    if (found) {
-      this.selectedStudentId = found.id;
+    this.readCodeIssue = match.kind === "found" ? null : match.kind;
+    if (match.kind === "found") {
+      this.selectedStudentId = match.student.id;
       this.studentName = "";
+    } else if (match.kind === "ambiguous") {
+      this.studentSearch = normalizeStudentCode(code);
     }
   }
 
@@ -408,7 +417,7 @@ export class GradingComponent implements OnInit, OnDestroy {
       });
       this.detected = next;
       this.omrPreviewDataUrl = read.previewDataUrl;
-      if (read.code && !this.selectedStudentId) this.matchStudentByCode(read.code);
+      if (read.code && !this.selectedStudentId) this.identifyByCode(read.code);
     }
     this.pagesScanned.add(page);
     this.currentPage = Math.min(this.totalPages, page + 1);
@@ -471,6 +480,7 @@ export class GradingComponent implements OnInit, OnDestroy {
       this.studentName = "";
       this.studentSearch = "";
       this.readCode = null;
+      this.readCodeIssue = null;
       this.omrPreviewDataUrl = null;
       this.omrStatus = "";
       this.currentPage = 1;

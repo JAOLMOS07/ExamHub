@@ -1,3 +1,5 @@
+import { normalizeStudentCode } from "./studentCodes";
+
 /**
  * Parser del listado de estudiantes pegado desde Excel o exportado
  * de SIMAT. Acepta separador coma, punto y coma o tabulación, con o
@@ -96,11 +98,11 @@ export function parseStudentsCsv(text: string): StudentsParseResult {
       );
       continue;
     }
-    if (seen.has(code)) {
+    if (seen.has(normalizeStudentCode(code))) {
       result.errors.push(`Fila ${lineNo}: el código ${code} está repetido.`);
       continue;
     }
-    seen.add(code);
+    seen.add(normalizeStudentCode(code));
     result.rows.push(group ? { code, fullName, group } : { code, fullName });
   }
   return result;
