@@ -104,12 +104,21 @@ export const SABER11_TESTS: TestDef[] = [
     label: "Inglés",
     shortLabel: "ING",
     weight: 1,
-    competencies: [1, 2, 3, 4, 5, 6, 7].map((n) => ({
-      id: `parte_${n}`,
-      label: `Parte ${n}`,
+    // Partes del cuadernillo de Inglés Saber 11 publicado por el ICFES.
+    competencies: [
+      "Vocabulario: relacionar descripciones con palabras",
+      "Avisos: dónde se ven",
+      "Conversaciones cortas",
+      "Texto con espacios: gramática",
+      "Comprensión de lectura: detalles",
+      "Comprensión de lectura: inferencias",
+      "Texto con espacios: vocabulario y gramática",
+    ].map((topic, i) => ({
+      id: `parte_${i + 1}`,
+      label: `Parte ${i + 1}. ${topic}`,
     })),
     levelCuts: [36, 57, 70, 100],
-    levelLabels: ["A-", "A1", "A2", "B1"],
+    levelLabels: ["Pre A1", "A1", "A2", "B1"],
   },
 ];
 
