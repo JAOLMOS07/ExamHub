@@ -25,6 +25,7 @@ import { BuiltForm, buildForm, formLabel, hasBubbles } from "../../../core/domai
 import { computeSheetLayout, questionsPerPage } from "../../../core/domain/answerSheetLayout";
 import { SABER11_TESTS } from "../../../core/domain/taxonomy/saber11";
 import { getTest } from "../../../core/domain/taxonomy/saber11";
+import { MODULES } from "../../routes.constants";
 import { SheetRequest, SheetsContext, buildSheetsContent, deliveryListContent, sheetsDocument } from "./answer-sheet.pdf";
 import {
   LINE_HEIGHT,
@@ -32,6 +33,22 @@ import {
   estimateTextHeight,
   packColumns,
 } from "../../../core/domain/columnPacking";
+
+/** Formas por defecto: dos ya evitan que compañeros vecinos copien. */
+const DEFAULT_FORMS = 2;
+
+interface PdfFile {
+  def: any;
+  name: string;
+}
+
+/** Evaluación recién guardada, para confirmar y volver a descargar. */
+interface SavedAssessment {
+  id: string;
+  title: string;
+  message: string;
+  files: PdfFile[];
+}
 
 @Component({
   selector: "app-generate-exam-dialog",
@@ -42,8 +59,9 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
   examConfigForm!: FormGroup;
   logoBase64: string | ArrayBuffer | null = null;
   exam: Document[] = [];
-  amount: number = 1;
+  amount: number = DEFAULT_FORMS;
   amountQuestions: number = 1;
+  saved: SavedAssessment | null = null;
 
   /** Plantillas guardadas en preferencias del usuario. */
   templates: ExamTemplate[] = [];
@@ -91,6 +109,7 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
   ) {
     this.questionService.getQuestions().subscribe((questions) => {
       this.exam = questions;
+      this.amountQuestions = this.questionCount;
     });
   }
 
@@ -110,7 +129,7 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
       /** Hoja con la clave del docente al final de cada cuadernillo. */
       includeTeacherKey: [true],
       /** Simulacro: agrupa por prueba ICFES y reporta puntaje global. */
-      simulacro: [false],
+      simulacro: [this.testsInExam.length > 0],
       identification: ["personalized" as IdentificationMode],
       codeDigits: [DEFAULT_ORG_SETTINGS.studentCodeDigits],
       /** Hojas en blanco de reserva por forma (estudiantes nuevos, hojas dañadas). */
@@ -122,6 +141,9 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
     const year = new Date().getFullYear();
     this.subs.push(
       this.tenant.org$.subscribe((org) => {
+        if (org && org.kind !== "personal" && !this.examConfigForm.value.institution) {
+          this.examConfigForm.patchValue({ institution: org.name });
+        }
         if (!org?.settings) return;
         this.examConfigForm.patchValue({
           codeDigits: org.settings.studentCodeDigits,
@@ -139,8 +161,6 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
         .students$()
         .subscribe((st) => (this.students = st.filter((x) => x.active && x.year === year)))
     );
-
-    this.amountQuestions = this.exam.length;
 
     // Cargar plantillas del usuario
     this.preferencesService.preferences$.subscribe((p) => {
@@ -290,8 +310,32 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
       this.toast.warning(reason, "ExamHub", 3500);
       return;
     }
-    const ok = await this.generatePDF(this.examConfigForm.value, this.amount, true);
-    if (ok) this.dialogRef.close();
+    await this.generatePDF(this.examConfigForm.value, this.amount, true);
+  }
+
+  get savedRoute(): string | null {
+    return this.saved ? MODULES.GRADE.EXAM(this.saved.id) : null;
+  }
+
+  async downloadAgain(): Promise<void> {
+    if (!this.saved || this.isGenerating) return;
+    this.isGenerating = true;
+    try {
+      await this.deliver(this.saved.files, this.saved.title);
+    } catch (err) {
+      console.error("Error descargando el examen:", err);
+      this.toast.danger("No pudimos descargar el examen.", "ExamHub", 4000);
+    } finally {
+      this.isGenerating = false;
+    }
+  }
+
+  private async deliver(files: PdfFile[], title: string): Promise<void> {
+    if (files.length === 1) {
+      this.pdfService.open(files[0].def);
+    } else {
+      await this.pdfService.downloadZip(files, title.replace(/[/\\?%*:|"<>]/g, "-"));
+    }
   }
 
   /** Vista previa: forma A con su hoja (no guarda nada). */
@@ -449,7 +493,7 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
 
       const groupName = (id: string | null) => this.groups.find((g) => g.id === id)?.name;
       const dateText = config.date ? formatDate(config.date) : "_________";
-      const files: { def: any; name: string }[] = [];
+      const files: PdfFile[] = [];
 
       for (const { form, def } of built) {
         // Hoja del estudiante dentro del cuadernillo: solo en hojas
@@ -510,20 +554,18 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
         files.push({ name: `${title} - Hojas de respuesta`, def: sheetsDocument(sheetCtx, requests, delivery) });
       }
 
-      if (files.length === 1) {
-        this.pdfService.open(files[0].def);
-      } else {
-        await this.pdfService.downloadZip(files, title.replace(/[/\\?%*:|"<>]/g, "-"));
-      }
       if (persist) {
-        this.toast.success(
-          mode === "personalized"
-            ? `Evaluación guardada. Imprime los cuadernillos y las ${roster.length} hojas con nombre.`
-            : "Evaluación guardada. Ya puedes calificarla desde Calificar.",
-          "ExamHub",
-          4500
-        );
+        this.saved = {
+          id: assessmentId,
+          title,
+          files,
+          message:
+            mode === "personalized"
+              ? `Imprime los cuadernillos y las ${roster.length} hojas con nombre.`
+              : "Imprime los cuadernillos; ya puedes calificarla desde Evaluaciones.",
+        };
       }
+      await this.deliver(files, title);
       return true;
     } catch (err) {
       console.error("Error generando el examen:", err);
