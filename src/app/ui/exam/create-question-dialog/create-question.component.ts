@@ -156,7 +156,7 @@ export class CreateQuestionDialogComponent {
    * fuera (HomeComponent las pasa por `data.subjectSuggestions` /
    * `data.gradeSuggestions`) con los valores únicos ya usados en el
    * banco. Permite que los profes mantengan consistencia
-   * ("Matemática" vs "Matemáticas" vs "Mate") sin imponerla.
+   * ("Matemáticas" vs "Matematicas" vs "Mate") sin imponerla.
    */
   subjectSuggestions: string[] = [];
   gradeSuggestions: string[] = [];

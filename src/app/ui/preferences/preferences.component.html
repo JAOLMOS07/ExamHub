@@ -179,7 +179,7 @@
       <form (ngSubmit)="addSubject()" class="flex gap-2 mb-4">
         <input
           type="text"
-          placeholder="Ej: Matemática"
+          placeholder="Ej: Matemáticas"
           [(ngModel)]="newSubject"
           name="newSubject"
           maxlength="40"
@@ -231,7 +231,7 @@
       <form (ngSubmit)="addGrade()" class="flex gap-2 mb-4">
         <input
           type="text"
-          placeholder="Ej: 6° básico, Primero medio"
+          placeholder="Ej: 10°, 11°"
           [(ngModel)]="newGrade"
           name="newGrade"
           maxlength="40"
@@ -306,7 +306,7 @@
               </label>
               <input
                 type="text"
-                placeholder="Ej: San Martín – 7° básico – Matemática"
+                placeholder="Ej: I.E. San José – 11° – Matemáticas"
                 [(ngModel)]="editingTemplate.name"
                 name="tplName"
                 class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none transition"
@@ -357,7 +357,7 @@
               <input
                 type="text"
                 list="tpl-grades"
-                placeholder="7° básico"
+                placeholder="11°"
                 [(ngModel)]="editingTemplate.grade"
                 name="tplGrade"
                 class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 focus:outline-none transition"

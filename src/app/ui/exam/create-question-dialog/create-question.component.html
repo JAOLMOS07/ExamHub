@@ -246,7 +246,7 @@
         <div class="grid grid-cols-2 gap-3">
           <label class="eh-field">
             <span>Materia</span>
-            <input class="eh-input" list="subject-suggestions" name="subject" maxlength="40" placeholder="Matemática" [(ngModel)]="subject" />
+            <input class="eh-input" list="subject-suggestions" name="subject" maxlength="40" placeholder="Matemáticas" [(ngModel)]="subject" />
             <datalist id="subject-suggestions">
               @for (s of subjectSuggestions; track s) {
                 <option [value]="s"></option>
