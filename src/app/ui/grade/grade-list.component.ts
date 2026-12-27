@@ -4,10 +4,11 @@ import { FormsModule } from "@angular/forms";
 import { Component, OnInit } from "@angular/core";
 import { Router, RouterModule } from "@angular/router";
 import { ToastService } from "../../core/services/toast.service";
-import { Observable } from "rxjs";
+import { Observable, map } from "rxjs";
 import { ConfirmService } from "../../core/services/confirm.service";
 import { Assessment } from "../../core/models/assessment.model";
 import { GradingService } from "../../core/services/grading.service";
+import { TenantService } from "../../core/services/tenant.service";
 import { MODULES } from "../routes.constants";
 import { SharedModule } from "../shared/shared.module";
 
@@ -25,6 +26,8 @@ import { SharedModule } from "../shared/shared.module";
 })
 export class GradeListComponent implements OnInit {
   exams$!: Observable<Assessment[]>;
+  /** Docente sin colegio: las evaluaciones son suyas, no de una institución. */
+  isPersonalSpace$!: Observable<boolean>;
   /** Ruta del scanner — la dejo expuesta para que el template no
    *  conozca la estructura de paths. */
   readonly scanRoute = MODULES.GRADE.SCAN;
@@ -44,11 +47,13 @@ export class GradeListComponent implements OnInit {
     private gradingService: GradingService,
     private router: Router,
     private toast: ToastService,
-    private confirm: ConfirmService
+    private confirm: ConfirmService,
+    private tenant: TenantService
   ) {}
 
   ngOnInit(): void {
     this.exams$ = this.gradingService.listAssessments();
+    this.isPersonalSpace$ = this.tenant.org$.pipe(map((org) => org?.kind === "personal"));
   }
 
   goToExam(examId: string): void {

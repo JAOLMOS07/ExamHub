@@ -87,7 +87,7 @@
           @if (isInsidePassage) {
             Estás dentro de una <span class="font-medium text-amber-700">lectura</span>. Las preguntas que crees acá quedan asociadas a su contexto.
           } @else if (paths.length === 1) {
-            El banco de tu institución: organiza preguntas y lecturas en carpetas y arma exámenes con ellas.
+            {{ isPersonalSpace ? "Tu banco personal" : "El banco de tu institución" }}: organiza preguntas y lecturas en carpetas y arma exámenes con ellas.
           } @else {
             Carpeta dentro de tu banco.
           }

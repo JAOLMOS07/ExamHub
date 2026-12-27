@@ -4,7 +4,7 @@
   <div class="eh-page-head">
     <div>
       <h1>Evaluaciones</h1>
-      <p>Simulacros y exámenes de la institución. Califica las hojas con el celular y consulta los resultados por prueba y competencia.</p>
+      <p>Simulacros y exámenes {{ (isPersonalSpace$ | async) ? "de tu espacio personal" : "de la institución" }}. Califica las hojas con el celular y consulta los resultados por prueba y competencia.</p>
     </div>
     <div class="flex gap-2 items-center">
       <eh-tour-button tour="grades" />
