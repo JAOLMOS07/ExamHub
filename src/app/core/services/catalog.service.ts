@@ -11,7 +11,7 @@ import {
 } from "@angular/fire/firestore";
 import { Auth } from "@angular/fire/auth";
 import { Observable, firstValueFrom, of } from "rxjs";
-import { catchError, map, switchMap } from "rxjs/operators";
+import { map, switchMap } from "rxjs/operators";
 import { CatalogUnit, documentsToFolder, unitsFromImport, unitsToFolder } from "../domain/catalog";
 import { ImportFolder } from "../domain/bankImport";
 import { Document } from "../models/folder.model";
@@ -51,24 +51,22 @@ export class CatalogService {
     if (!uid) return false;
     try {
       return (await getDoc(doc(this.firestore, `platformAdmins/${uid}`))).exists();
-    } catch {
+    } catch (err) {
+      console.error("[Catálogo] no se pudo revisar si es administrador:", err);
       return false;
     }
   }
 
-  /** Lo publicado de una prueba (se carga por prueba para leer menos). */
+  /**
+   * Lo publicado de una prueba (se carga por prueba para leer menos).
+   * Los errores llegan a quien se suscribe: un error no es un banco vacío.
+   */
   published$(test: string): Observable<CatalogUnit[]> {
     return (
       collectionData(query(this.col(), where("status", "==", "published"), where("test", "==", test))) as Observable<
         CatalogUnit[]
       >
-    ).pipe(
-      map((list) => list.slice().sort(byTopic)),
-      catchError((err) => {
-        console.error("[Catálogo] no se pudo cargar:", err);
-        return of([] as CatalogUnit[]);
-      })
-    );
+    ).pipe(map((list) => list.slice().sort(byTopic)));
   }
 
   async publishedOf(tests: string[]): Promise<CatalogUnit[]> {
@@ -83,15 +81,13 @@ export class CatalogService {
         if (!uid) return of([] as CatalogUnit[]);
         return collectionData(query(this.col(), where("contributedBy.uid", "==", uid))) as Observable<CatalogUnit[]>;
       }),
-      map((list) => list.slice().sort((a, b) => b.createdAt - a.createdAt)),
-      catchError(() => of([] as CatalogUnit[]))
+      map((list) => list.slice().sort((a, b) => b.createdAt - a.createdAt))
     );
   }
 
   pending$(): Observable<CatalogUnit[]> {
     return (collectionData(query(this.col(), where("status", "==", "pending"))) as Observable<CatalogUnit[]>).pipe(
-      map((list) => list.slice().sort((a, b) => a.createdAt - b.createdAt)),
-      catchError(() => of([] as CatalogUnit[]))
+      map((list) => list.slice().sort((a, b) => a.createdAt - b.createdAt))
     );
   }
 

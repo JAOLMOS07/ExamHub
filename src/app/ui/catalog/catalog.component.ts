@@ -10,7 +10,9 @@ import { ConfirmService } from "../../core/services/confirm.service";
 import {
   CatalogUnit,
   autoSimulacro,
+  catalogErrorReason,
   filterUnits,
+  isPermissionError,
   mixCounts,
 } from "../../core/domain/catalog";
 import { parseBankInput } from "../../core/domain/bankImport";
@@ -52,6 +54,7 @@ export class CatalogComponent implements OnInit, OnDestroy {
   search = "";
   units: CatalogUnit[] = [];
   loading = true;
+  loadError: string | null = null;
   expanded = new Set<string>();
   selected = new Map<string, CatalogUnit>();
 
@@ -63,12 +66,15 @@ export class CatalogComponent implements OnInit, OnDestroy {
 
   // Mis aportes / revisión
   mine: CatalogUnit[] = [];
+  mineError: string | null = null;
   pending: CatalogUnit[] = [];
+  pendingError: string | null = null;
   publishText = "";
   busy = false;
 
-  private subs: Subscription[] = [];
   private unitsSub?: Subscription;
+  private mineSub?: Subscription;
+  private pendingSub?: Subscription;
 
   constructor(
     private catalog: CatalogService,
@@ -79,14 +85,39 @@ export class CatalogComponent implements OnInit, OnDestroy {
 
   async ngOnInit(): Promise<void> {
     this.loadTest(this.test);
-    this.subs.push(this.catalog.myContributions$().subscribe((m) => (this.mine = m)));
+    this.loadMine();
     this.isAdmin = await this.catalog.isPlatformAdmin();
-    if (this.isAdmin) this.subs.push(this.catalog.pending$().subscribe((p) => (this.pending = p)));
+    if (this.isAdmin) this.loadPending();
   }
 
   ngOnDestroy(): void {
-    this.subs.forEach((s) => s.unsubscribe());
     this.unitsSub?.unsubscribe();
+    this.mineSub?.unsubscribe();
+    this.pendingSub?.unsubscribe();
+  }
+
+  loadMine(): void {
+    this.mineError = null;
+    this.mineSub?.unsubscribe();
+    this.mineSub = this.catalog.myContributions$().subscribe({
+      next: (m) => (this.mine = m),
+      error: (err) => {
+        console.error("[Catálogo] no se pudieron cargar tus aportes:", err);
+        this.mineError = catalogErrorReason(err);
+      },
+    });
+  }
+
+  loadPending(): void {
+    this.pendingError = null;
+    this.pendingSub?.unsubscribe();
+    this.pendingSub = this.catalog.pending$().subscribe({
+      next: (p) => (this.pending = p),
+      error: (err) => {
+        console.error("[Catálogo] no se pudieron cargar los aportes por revisar:", err);
+        this.pendingError = catalogErrorReason(err);
+      },
+    });
   }
 
   // ---------------------------------------------------------------------
@@ -97,11 +128,27 @@ export class CatalogComponent implements OnInit, OnDestroy {
     this.test = id;
     this.competency = "";
     this.loading = true;
+    this.loadError = null;
+    this.units = [];
     this.unitsSub?.unsubscribe();
-    this.unitsSub = this.catalog.published$(id).subscribe((u) => {
-      this.units = u;
-      this.loading = false;
+    this.unitsSub = this.catalog.published$(id).subscribe({
+      next: (u) => {
+        this.units = u;
+        this.loading = false;
+      },
+      error: (err) => {
+        console.error("[Catálogo] no se pudo cargar:", err);
+        this.loadError = catalogErrorReason(err);
+        this.loading = false;
+      },
     });
+  }
+
+  clearFilters(): void {
+    this.competency = "";
+    this.difficulty = 0;
+    this.kind = "";
+    this.search = "";
   }
 
   get competencies() {
@@ -197,6 +244,9 @@ export class CatalogComponent implements OnInit, OnDestroy {
       const all = await this.catalog.publishedOf(Object.keys(counts));
       const r = autoSimulacro(all, counts, createRng(randomSeed()), this.autoDifficulty || undefined);
       this.autoResult = { ...r, counts };
+    } catch (err) {
+      console.error(err);
+      this.toast.danger(`No se pudo armar el simulacro. ${catalogErrorReason(err)}`, "ExamHub", 5000);
     } finally {
       this.busy = false;
     }
@@ -247,18 +297,29 @@ export class CatalogComponent implements OnInit, OnDestroy {
     this.busy = true;
     try {
       const r = await this.catalog.publishImport(parsed.root);
-      const skipped = parsed.errors.length + r.skipped.length;
+      const omitted = [...parsed.errors, ...r.skipped];
+      if (omitted.length) console.warn("[Catálogo] omitidas:", omitted);
+      if (r.published === 0) {
+        this.toast.warning(
+          "No se publicó nada: ninguna pregunta tiene prueba, competencia y una sola respuesta correcta. Revisa la consola.",
+          "ExamHub",
+          6000
+        );
+        return;
+      }
       this.toast.success(
-        `Publicadas ${r.questions} preguntas en ${r.published} unidades.` + (skipped ? ` ${skipped} omitidas (revisa la consola).` : ""),
+        `Publicadas ${r.questions} preguntas en ${r.published} unidades.` +
+          (omitted.length ? ` ${omitted.length} omitidas (revisa la consola).` : ""),
         "ExamHub",
         5000
       );
-      if (skipped) console.warn("[Catálogo] omitidas:", [...parsed.errors, ...r.skipped]);
       this.publishText = "";
-      if (this.tab === "review") this.loadTest(this.test);
     } catch (err) {
       console.error(err);
-      this.toast.danger("No se pudo publicar. ¿Tu usuario está en platformAdmins?", "ExamHub", 5000);
+      const reason = isPermissionError(err)
+        ? "Tu usuario no está en platformAdmins o las reglas de Firestore no están desplegadas."
+        : catalogErrorReason(err);
+      this.toast.danger(`No se pudo publicar. ${reason}`, "ExamHub", 6000);
     } finally {
       this.busy = false;
     }

@@ -71,12 +71,14 @@
         </label>
       </div>
 
-      <div class="flex flex-wrap items-center gap-3 text-sm text-slate-500">
-        <span>{{ visible.length }} unidades · {{ visibleQuestions }} preguntas</span>
-        @if (visible.length) {
-          <button type="button" class="font-semibold text-brand-700 hover:underline" (click)="selectAllVisible()">Seleccionar todo</button>
-        }
-      </div>
+      @if (!loading && !loadError) {
+        <div class="flex flex-wrap items-center gap-3 text-sm text-slate-500">
+          <span>{{ visible.length }} unidades · {{ visibleQuestions }} preguntas</span>
+          @if (visible.length) {
+            <button type="button" class="font-semibold text-brand-700 hover:underline" (click)="selectAllVisible()">Seleccionar todo</button>
+          }
+        </div>
+      }
 
       @if (loading) {
         <div class="space-y-3">
@@ -84,11 +86,29 @@
             <div class="eh-section h-28 eh-skeleton"></div>
           }
         </div>
-      } @else if (visible.length === 0) {
+      } @else if (loadError) {
+        <div class="eh-section text-center py-12" role="alert">
+          <app-icon class="!text-4xl text-red-300" [icon]="'cloud_off'" />
+          <p class="font-medium text-slate-700 mt-2">No se pudo cargar el Banco ExamHub</p>
+          <p class="text-sm text-slate-500 mt-1">{{ loadError }}</p>
+          <button type="button" class="eh-btn eh-btn--ghost mt-4" (click)="loadTest(test)"><app-icon [icon]="'refresh'" /> Reintentar</button>
+        </div>
+      } @else if (units.length === 0) {
         <div class="eh-section text-center py-12">
           <app-icon class="!text-4xl text-slate-300" [icon]="'library_books'" />
-          <p class="font-medium text-slate-700 mt-2">Todavía no hay preguntas con esos filtros</p>
-          <p class="text-sm text-slate-500 mt-1">El banco crece cada semana. También puedes aportar preguntas desde tu banco.</p>
+          <p class="font-medium text-slate-700 mt-2">{{ getTest(test)?.label }} todavía no tiene preguntas publicadas</p>
+          @if (isAdmin) {
+            <p class="text-sm text-slate-500 mt-1">Publica preguntas desde la pestaña Revisión.</p>
+            <button type="button" class="eh-btn eh-btn--ghost mt-4" (click)="tab = 'review'"><app-icon [icon]="'publish'" /> Ir a Revisión</button>
+          } @else {
+            <p class="text-sm text-slate-500 mt-1">El equipo de ExamHub está cargando preguntas. Mientras tanto revisa las otras pruebas o aporta preguntas desde tu banco.</p>
+          }
+        </div>
+      } @else if (visible.length === 0) {
+        <div class="eh-section text-center py-12">
+          <app-icon class="!text-4xl text-slate-300" [icon]="'filter_alt_off'" />
+          <p class="font-medium text-slate-700 mt-2">Ninguna pregunta coincide con esos filtros</p>
+          <button type="button" class="eh-btn eh-btn--ghost mt-4" (click)="clearFilters()">Quitar filtros</button>
         </div>
       } @else {
         <ul class="space-y-3" data-tour="cat-list">
@@ -262,7 +282,13 @@
         <strong>"Compartir con el Banco ExamHub"</strong>. Deben tener prueba y competencia del Saber 11 y una sola respuesta correcta.
         El equipo de ExamHub las revisa antes de publicarlas.
       </div>
-      @if (mine.length === 0) {
+      @if (mineError) {
+        <div class="eh-section text-center py-10 text-sm" role="alert">
+          <p class="font-medium text-slate-700">No se pudieron cargar tus aportes</p>
+          <p class="text-slate-500 mt-1">{{ mineError }}</p>
+          <button type="button" class="eh-btn eh-btn--ghost mt-4" (click)="loadMine()"><app-icon [icon]="'refresh'" /> Reintentar</button>
+        </div>
+      } @else if (mine.length === 0) {
         <div class="eh-section text-center py-10 text-slate-500 text-sm">Aún no has compartido preguntas.</div>
       } @else {
         <ul class="space-y-2">
@@ -303,7 +329,13 @@
 
       <div>
         <h2 class="text-lg font-semibold text-slate-900 mb-3">Aportes por revisar ({{ pending.length }})</h2>
-        @if (pending.length === 0) {
+        @if (pendingError) {
+          <div class="eh-section text-center py-8 text-sm" role="alert">
+            <p class="font-medium text-slate-700">No se pudieron cargar los aportes por revisar</p>
+            <p class="text-slate-500 mt-1">{{ pendingError }}</p>
+            <button type="button" class="eh-btn eh-btn--ghost mt-4" (click)="loadPending()"><app-icon [icon]="'refresh'" /> Reintentar</button>
+          </div>
+        } @else if (pending.length === 0) {
           <div class="eh-section text-center py-8 text-slate-500 text-sm">No hay aportes pendientes.</div>
         }
         <ul class="space-y-3">
