@@ -13,6 +13,7 @@ import {
   DEFAULT_PREFERENCES,
   ExamTemplate,
   UserPreferences,
+  withCurrentDefaults,
 } from "../models/preferences.model";
 
 /**
@@ -72,17 +73,19 @@ export class PreferencesService {
         }
         // Merge defensivo con defaults — si faltan campos (versiones
         // viejas del documento), usamos los del default.
-        this.prefsSubject.next({
-          subjects: Array.isArray(data.subjects)
-            ? data.subjects
-            : DEFAULT_PREFERENCES.subjects,
-          grades: Array.isArray(data.grades)
-            ? data.grades
-            : DEFAULT_PREFERENCES.grades,
-          examTemplates: Array.isArray(data.examTemplates)
-            ? data.examTemplates
-            : [],
-        });
+        this.prefsSubject.next(
+          withCurrentDefaults({
+            subjects: Array.isArray(data.subjects)
+              ? data.subjects
+              : DEFAULT_PREFERENCES.subjects,
+            grades: Array.isArray(data.grades)
+              ? data.grades
+              : DEFAULT_PREFERENCES.grades,
+            examTemplates: Array.isArray(data.examTemplates)
+              ? data.examTemplates
+              : [],
+          })
+        );
       });
   }
 

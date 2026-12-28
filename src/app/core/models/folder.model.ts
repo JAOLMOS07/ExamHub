@@ -71,10 +71,10 @@ export class Document {
   imagePath?: string;
 
   /** Materia/área de la pregunta. Texto libre con autocompletar
-   *  basado en lo ya usado en el banco. Ej: "Matemática", "Sociales". */
+   *  basado en lo ya usado en el banco. Ej: "Matemáticas", "Sociales y Ciudadanas". */
   subject?: string;
 
-  /** Grado/curso al que está dirigida la pregunta. Ej: "6°", "Primero medio". */
+  /** Grado/curso al que está dirigida la pregunta. Ej: "10°", "11°". */
   grade?: string;
 
   /** Nivel de dificultad (1=fácil, 2=media, 3=difícil). Se persiste

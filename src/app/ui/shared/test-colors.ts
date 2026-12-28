@@ -16,3 +16,20 @@ export const TEST_COLOR: Record<string, { fg: string; bg: string; bar: string }>
 export function testBarColor(testId: string | undefined | null): string {
   return (testId && TEST_COLOR[testId]?.bar) || "#94a3b8";
 }
+
+/**
+ * Color de cada nivel de desempeño (índice 0 = nivel 1 o Pre A1), igual
+ * en la pantalla de resultados y en los PDF de informes.
+ */
+export const LEVEL_COLORS = ["#dc2626", "#f59e0b", "#2563eb", "#16a34a"];
+
+const LEVEL_COLOR_NAMES = ["Rojo", "Ámbar", "Azul", "Verde"];
+
+export function levelColor(index: number): string {
+  return LEVEL_COLORS[index] ?? "#94a3b8";
+}
+
+/** Leyenda de colores para los informes ("Rojo: nivel 1 · …"). */
+export function levelColorLegend(): string {
+  return LEVEL_COLOR_NAMES.map((name, i) => `${name}: nivel ${i + 1}`).join(" · ");
+}
