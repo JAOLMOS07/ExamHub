@@ -1,4 +1,4 @@
-import { Component, Inject, OnDestroy, OnInit } from "@angular/core";
+import { Component, ElementRef, Inject, OnDestroy, OnInit, ViewChild } from "@angular/core";
 import { FormBuilder, FormGroup, Validators } from "@angular/forms";
 import { MAT_DIALOG_DATA, MatDialogRef } from "@angular/material/dialog";
 import { Subscription } from "rxjs";
@@ -26,6 +26,18 @@ import { computeSheetLayout, questionsPerPage } from "../../../core/domain/answe
 import { SABER11_TESTS } from "../../../core/domain/taxonomy/saber11";
 import { getTest } from "../../../core/domain/taxonomy/saber11";
 import { MODULES } from "../../routes.constants";
+import {
+  ExamSetup,
+  MAX_CODE_DIGITS,
+  MAX_FORMS,
+  MAX_SPARE_SHEETS,
+  MAX_TEMPLATE_NAME,
+  MIN_CODE_DIGITS,
+  MIN_FORMS,
+  normalizeSetup,
+  suggestTemplateName,
+} from "../../../core/domain/examSetup";
+import { MAX_IMAGE_DATA_URL_CHARS, shrinkImageFile } from "../../../core/utils/imageResize.util";
 import { SheetRequest, SheetsContext, buildSheetsContent, deliveryListContent, sheetsDocument } from "./answer-sheet.pdf";
 import {
   LINE_HEIGHT,
@@ -36,6 +48,9 @@ import {
 
 /** Formas por defecto: dos ya evitan que compañeros vecinos copien. */
 const DEFAULT_FORMS = 2;
+const DEFAULT_QUESTION_SPACING = 10;
+const DEFAULT_SPARE_SHEETS = 2;
+const DEFAULT_CODE_DIGITS = 6;
 
 interface PdfFile {
   def: any;
@@ -56,6 +71,11 @@ interface SavedAssessment {
   styleUrls: ["./generate-exam-dialog.component.css"],
 })
 export class GenerateExamDialogComponent implements OnInit, OnDestroy {
+  readonly minForms = MIN_FORMS;
+  readonly maxForms = MAX_FORMS;
+  readonly maxSpareSheets = MAX_SPARE_SHEETS;
+  readonly minCodeDigits = MIN_CODE_DIGITS;
+  readonly maxCodeDigits = MAX_CODE_DIGITS;
   examConfigForm!: FormGroup;
   logoBase64: string | ArrayBuffer | null = null;
   exam: Document[] = [];
@@ -67,6 +87,19 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
   templates: ExamTemplate[] = [];
   /** Plantilla actualmente seleccionada (id) o null si ninguna. */
   selectedTemplateId: string | null = null;
+  /** Plantilla que se aplica sola al abrir el diálogo. */
+  defaultTemplateId: string | null = null;
+  /** Formulario abierto para guardar la configuración como plantilla nueva. */
+  newTemplate: { name: string; makeDefault: boolean } | null = null;
+  isSavingTemplate = false;
+  /** Aviso cuando la configuración viene de otra evaluación. */
+  copiedFrom: string | null = null;
+  /** Texto que describe la imagen cargada (archivo o plantilla). */
+  imageLabel: string | null = null;
+  @ViewChild("imageInput") imageInput?: ElementRef<HTMLInputElement>;
+  private initialSetupResolved = false;
+  private groupsLoaded = false;
+  private orgName = "";
 
   /** Grupos del año (para asociar la evaluación y filtrar reportes). */
   groups: Group[] = [];
@@ -125,7 +158,7 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
       grade: [""],
       /** 1 o 2 columnas; el reparto en 2 columnas es automático. */
       layout: ["2col", Validators.required],
-      questionSpacing: [10],
+      questionSpacing: [DEFAULT_QUESTION_SPACING],
       /** Hoja con la clave del docente al final de cada cuadernillo. */
       includeTeacherKey: [true],
       /** Simulacro: agrupa por prueba ICFES y reporta puntaje global. */
@@ -133,18 +166,27 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
       identification: ["personalized" as IdentificationMode],
       codeDigits: [DEFAULT_ORG_SETTINGS.studentCodeDigits],
       /** Hojas en blanco de reserva por forma (estudiantes nuevos, hojas dañadas). */
-      spareSheets: [2],
+      spareSheets: [DEFAULT_SPARE_SHEETS],
       groupIds: [[] as string[]],
       maxScore: [DEFAULT_ORG_SETTINGS.maxScore],
     });
 
+    const pending = this.questionService.takePendingSetup();
+    if (pending) {
+      this.initialSetupResolved = true;
+      this.applySetup(pending);
+      this.copiedFrom = pending.title || "la evaluación anterior";
+    }
+
     const year = new Date().getFullYear();
     this.subs.push(
       this.tenant.org$.subscribe((org) => {
-        if (org && org.kind !== "personal" && !this.examConfigForm.value.institution) {
-          this.examConfigForm.patchValue({ institution: org.name });
+        this.orgName = org && org.kind !== "personal" ? org.name : "";
+        if (this.orgName && !this.examConfigForm.value.institution) {
+          this.examConfigForm.patchValue({ institution: this.orgName });
         }
-        if (!org?.settings) return;
+        // Una plantilla o una evaluación copiada ya trae sus valores.
+        if (!org?.settings || this.initialSetupResolved) return;
         this.examConfigForm.patchValue({
           codeDigits: org.settings.studentCodeDigits,
           maxScore: org.settings.maxScore,
@@ -152,41 +194,183 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
       }),
       this.orgService.groups$().subscribe((g) => {
         this.groups = g.filter((x) => x.year === year);
-        // Sin grupos no hay hojas con nombre posibles.
-        if (this.groups.length === 0 && this.examConfigForm.value.identification === "personalized") {
-          this.examConfigForm.patchValue({ identification: "generic" });
-        }
+        this.groupsLoaded = true;
+        this.ensureIdentificationPossible();
       }),
       this.orgService
         .students$()
-        .subscribe((st) => (this.students = st.filter((x) => x.active && x.year === year)))
+        .subscribe((st) => (this.students = st.filter((x) => x.active && x.year === year))),
+      this.preferencesService.preferences$.subscribe((p) => {
+        this.templates = p.examTemplates ?? [];
+        this.defaultTemplateId = p.defaultTemplateId ?? null;
+        const ready = this.templates.some((t) => t.id === this.defaultTemplateId);
+        if (!this.initialSetupResolved && ready && this.examConfigForm.pristine) {
+          this.initialSetupResolved = true;
+          this.applyTemplate(this.defaultTemplateId, false);
+        }
+      })
     );
+  }
 
-    // Cargar plantillas del usuario
-    this.preferencesService.preferences$.subscribe((p) => {
-      this.templates = p.examTemplates ?? [];
-    });
+  /** Sin grupos no hay hojas con nombre posibles. */
+  private ensureIdentificationPossible(): void {
+    if (this.groupsLoaded && this.groups.length === 0 && this.examConfigForm.value.identification === "personalized") {
+      this.examConfigForm.patchValue({ identification: "generic" });
+    }
+  }
+
+  get selectedTemplate(): ExamTemplate | null {
+    return this.templates.find((t) => t.id === this.selectedTemplateId) ?? null;
   }
 
   /**
-   * Aplica una plantilla al formulario: pre-llena los campos con los
-   * valores guardados. El profe puede después editar lo que sea antes
-   * de generar.
+   * Aplica una plantilla al formulario: encabezado, cuadernillo y forma
+   * de aplicar. El docente puede después editar lo que sea antes de
+   * generar.
    */
-  applyTemplate(templateId: string | null): void {
+  applyTemplate(templateId: string | null, announce = true): void {
     this.selectedTemplateId = templateId;
+    this.newTemplate = null;
     if (!templateId) return;
     const t = this.templates.find((x) => x.id === templateId);
     if (!t) return;
+    this.initialSetupResolved = true;
+    this.applySetup(t);
+    this.copiedFrom = null;
+    void this.loadTemplateImage(t);
+    if (announce) this.toast.success(`Plantilla "${t.name}" aplicada.`, "ExamHub", 2000);
+  }
+
+  private applySetup(source: Partial<ExamSetup>): void {
+    const { forms, ...fields } = normalizeSetup(source);
     this.examConfigForm.patchValue({
-      institution: t.institution ?? "",
-      title: t.title ?? "",
-      place: t.place ?? "",
-      subtitle: t.subtitle ?? "",
-      grade: t.grade ?? "",
-      layout: t.layout ?? "1col",
+      ...fields,
+      institution: fields.institution || this.orgName || this.examConfigForm.value.institution,
     });
-    this.toast.success(`Plantilla "${t.name}" aplicada.`, "ExamHub", 2000);
+    if (forms !== undefined) this.amount = forms;
+    this.ensureIdentificationPossible();
+  }
+
+  private async loadTemplateImage(t: ExamTemplate): Promise<void> {
+    this.setImage(null);
+    if (!t.hasImage) return;
+    try {
+      const image = await this.preferencesService.getTemplateImage(t.id);
+      if (image && this.selectedTemplateId === t.id) this.setImage(image, "Imagen guardada en la plantilla");
+    } catch (err) {
+      console.error("No se pudo cargar la imagen de la plantilla:", err);
+      this.toast.warning("No pudimos cargar la imagen de la plantilla. Puedes subirla de nuevo.", "ExamHub", 4000);
+    }
+  }
+
+  private setImage(dataUrl: string | null, label: string | null = null): void {
+    this.logoBase64 = dataUrl;
+    this.imageLabel = dataUrl ? label : null;
+    if (!dataUrl && this.imageInput) this.imageInput.nativeElement.value = "";
+  }
+
+  removeImage(): void {
+    this.setImage(null);
+  }
+
+  /** Lo que se guarda en una plantilla o con la evaluación. */
+  get currentSetup(): ExamSetup {
+    const v = this.examConfigForm.value;
+    const text = (x: unknown) => String(x ?? "").trim();
+    const spacing = Number(v.questionSpacing);
+    return {
+      headerType: v.headerType === "image" ? "image" : "text",
+      institution: text(v.institution),
+      title: text(v.title),
+      place: text(v.place),
+      subtitle: text(v.subtitle),
+      grade: text(v.grade),
+      layout: v.layout === "1col" ? "1col" : "2col",
+      questionSpacing: Number.isFinite(spacing) && spacing >= 0 ? spacing : DEFAULT_QUESTION_SPACING,
+      includeTeacherKey: !!v.includeTeacherKey,
+      simulacro: !!v.simulacro,
+      identification: this.identification,
+      codeDigits: this.codeDigits,
+      spareSheets: this.spareCount,
+      groupIds: this.selectedGroupIds,
+      maxScore: Number(v.maxScore) || DEFAULT_ORG_SETTINGS.maxScore,
+      forms: this.versions,
+    };
+  }
+
+  private get codeDigits(): number {
+    const n = Math.floor(Number(this.examConfigForm.value.codeDigits) || DEFAULT_CODE_DIGITS);
+    return Math.min(MAX_CODE_DIGITS, Math.max(MIN_CODE_DIGITS, n));
+  }
+
+  startNewTemplate(): void {
+    this.newTemplate = {
+      name: suggestTemplateName(this.currentSetup),
+      makeDefault: this.templates.length === 0,
+    };
+  }
+
+  cancelNewTemplate(): void {
+    this.newTemplate = null;
+  }
+
+  async saveNewTemplate(): Promise<void> {
+    if (!this.newTemplate) return;
+    const name = this.newTemplate.name.trim().slice(0, MAX_TEMPLATE_NAME);
+    if (!name) {
+      this.toast.warning("Ponle un nombre a la plantilla.", "ExamHub", 2500);
+      return;
+    }
+    await this.storeTemplate(uuidv4(), name, this.newTemplate.makeDefault);
+  }
+
+  /** Guarda en la plantilla elegida lo que hay ahora en el formulario. */
+  async updateSelectedTemplate(): Promise<void> {
+    const t = this.selectedTemplate;
+    if (t) await this.storeTemplate(t.id, t.name, null);
+  }
+
+  /** `makeDefault` null = deja la predeterminada como estaba. */
+  private async storeTemplate(id: string, name: string, makeDefault: boolean | null): Promise<void> {
+    if (this.isSavingTemplate) return;
+    this.isSavingTemplate = true;
+    try {
+      const image = typeof this.logoBase64 === "string" ? this.logoBase64 : null;
+      const storable = !!image && image.length <= MAX_IMAGE_DATA_URL_CHARS;
+      const previous = this.templates.find((t) => t.id === id);
+      if (storable) {
+        await this.preferencesService.saveTemplateImage(id, image!);
+      } else if (previous?.hasImage) {
+        await this.preferencesService.removeTemplateImage(id);
+      }
+      await this.preferencesService.upsertTemplate({ id, name, ...this.currentSetup, hasImage: storable });
+      if (makeDefault) await this.preferencesService.setDefaultTemplate(id);
+      this.selectedTemplateId = id;
+      this.newTemplate = null;
+      if (image && !storable) {
+        this.toast.warning(`Plantilla "${name}" guardada sin la imagen: es demasiado pesada.`, "ExamHub", 4500);
+      } else {
+        this.toast.success(`Plantilla "${name}" guardada.`, "ExamHub", 2000);
+      }
+    } catch (err) {
+      console.error("No se pudo guardar la plantilla:", err);
+      this.toast.danger("No pudimos guardar la plantilla. Revisa tu conexión y reintenta.", "ExamHub", 4500);
+    } finally {
+      this.isSavingTemplate = false;
+    }
+  }
+
+  get selectedIsDefault(): boolean {
+    return !!this.selectedTemplateId && this.selectedTemplateId === this.defaultTemplateId;
+  }
+
+  async toggleDefault(checked: boolean): Promise<void> {
+    try {
+      await this.preferencesService.setDefaultTemplate(checked ? this.selectedTemplateId : null);
+    } catch (err) {
+      console.error("No se pudo cambiar la plantilla predeterminada:", err);
+      this.toast.danger("No pudimos guardar el cambio. Revisa tu conexión.", "ExamHub", 3500);
+    }
   }
 
   ngOnDestroy(): void {
@@ -224,8 +408,11 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
     return this.examConfigForm?.value?.identification ?? "generic";
   }
 
+  /** Grupos elegidos que existen este año (una plantilla puede traer otros). */
   get selectedGroupIds(): string[] {
-    return this.examConfigForm?.value?.groupIds ?? [];
+    const chosen: string[] = this.examConfigForm?.value?.groupIds ?? [];
+    const known = new Set(this.groups.map((g) => g.id));
+    return chosen.filter((id) => known.has(id));
   }
 
   studentsIn(groupId: string): number {
@@ -239,7 +426,7 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
   }
 
   get versions(): number {
-    return Math.max(1, Math.min(30, Math.floor(Number(this.amount) || 1)));
+    return Math.max(MIN_FORMS, Math.min(MAX_FORMS, Math.floor(Number(this.amount) || MIN_FORMS)));
   }
 
   /** Lo que se va a generar, en palabras (pie del diálogo). */
@@ -253,7 +440,7 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
   }
 
   get spareCount(): number {
-    return Math.max(0, Math.min(50, Math.floor(Number(this.examConfigForm?.value?.spareSheets) || 0)));
+    return Math.max(0, Math.min(MAX_SPARE_SHEETS, Math.floor(Number(this.examConfigForm?.value?.spareSheets) || 0)));
   }
 
   /** Orden de los grupos elegidos (como en la pantalla). */
@@ -372,15 +559,21 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
     });
   }
 
-  onFileChange(event: Event) {
-    const input = event.target as HTMLInputElement;
-    if (input.files && input.files[0]) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        this.logoBase64 = reader.result;
-      };
-      reader.readAsDataURL(input.files[0]);
+  async onFileChange(event: Event): Promise<void> {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try {
+      const image = await shrinkImageFile(file);
+      if (image) {
+        this.setImage(image, file.name);
+        return;
+      }
+      this.toast.warning("La imagen es muy pesada; elige una más liviana (menos de 1 MB).", "ExamHub", 4500);
+    } catch (err) {
+      console.error("No se pudo leer la imagen:", err);
+      this.toast.danger("No pudimos leer esa imagen. Prueba con PNG o JPG.", "ExamHub", 4000);
     }
+    this.setImage(null);
   }
 
   /**
@@ -401,11 +594,10 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
     try {
       const orgId = await this.tenant.requireOrgId();
       const assessmentId = uuidv4();
-      const versions = Math.max(1, Math.min(30, Math.floor(Number(amount) || 1)));
+      const versions = Math.max(MIN_FORMS, Math.min(MAX_FORMS, Math.floor(Number(amount) || MIN_FORMS)));
       const letterCount = this.letterCountFor(this.exam);
       const mode: IdentificationMode = config.identification ?? "generic";
-      const codeDigits =
-        mode === "code" ? Math.min(10, Math.max(1, Math.floor(Number(config.codeDigits) || 6))) : 0;
+      const codeDigits = mode === "code" ? this.codeDigits : 0;
       const title = (config.title || "Evaluación").trim();
       const header = await this.buildHeader(config);
 
@@ -447,9 +639,7 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
       );
 
       // Listado con la forma de cada estudiante (hojas personalizadas).
-      const groupOrder = this.groups
-        .filter((g) => (config.groupIds ?? []).includes(g.id))
-        .map((g) => g.id);
+      const groupOrder = this.groupOrder;
       const roster: RosterEntry[] =
         mode === "personalized"
           ? assignForms(this.rosterStudents, groupOrder, forms.map((f) => f.id))
@@ -467,7 +657,7 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
               title,
               type: config.simulacro ? "simulacro" : "quiz",
               taxonomyId: "saber11",
-              groupIds: config.groupIds ?? [],
+              groupIds: this.selectedGroupIds,
               totalQuestions: Math.max(...forms.map((f) => f.key.length)),
               letters: ALPHABET.slice(0, letterCount),
               sheet: { version: 3, letterCount, codeDigits, totalPages, balanced: true },
@@ -477,6 +667,7 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
               ...(roster.length ? { roster } : {}),
               ...(config.subtitle ? { subject: config.subtitle } : {}),
               ...(config.grade ? { grade: config.grade } : {}),
+              setup: this.currentSetup,
             },
             questions
           );
@@ -641,7 +832,7 @@ export class GenerateExamDialogComponent implements OnInit, OnDestroy {
     const optFontSize = is2Col ? 9.5 : 11;
     const numberColWidth = is2Col ? 18 : 22;
     const optionLetterWidth = is2Col ? 13 : 16;
-    const spacing = Number(config.questionSpacing ?? 10);
+    const spacing = Number(config.questionSpacing ?? DEFAULT_QUESTION_SPACING);
     const stemW = colW - numberColWidth - 4;
     const optW = stemW - optionLetterWidth - 2;
 

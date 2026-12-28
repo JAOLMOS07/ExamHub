@@ -4,6 +4,8 @@ import {
   doc,
   docData,
   setDoc,
+  getDoc,
+  deleteDoc,
   DocumentReference,
 } from "@angular/fire/firestore";
 import { Auth, onAuthStateChanged } from "@angular/fire/auth";
@@ -55,6 +57,18 @@ export class PreferencesService {
     return doc(this.firestore, `users/${uid}/preferences/profile`);
   }
 
+  /** Imagen de una plantilla: documento aparte para no llenar el perfil. */
+  private templateImageRef(uid: string, templateId: string): DocumentReference {
+    return doc(this.firestore, `users/${uid}/preferences/template-${templateId}`);
+  }
+
+  private requireUid(): string {
+    if (!this.currentUid) {
+      throw new Error("No hay sesión activa para guardar preferencias.");
+    }
+    return this.currentUid;
+  }
+
   /**
    * Carga inicial desde Firestore. Si no existe el documento (primer
    * uso), inicializa con DEFAULT_PREFERENCES y los persiste.
@@ -84,6 +98,10 @@ export class PreferencesService {
             examTemplates: Array.isArray(data.examTemplates)
               ? data.examTemplates
               : [],
+            defaultTemplateId:
+              typeof data.defaultTemplateId === "string"
+                ? data.defaultTemplateId
+                : null,
           })
         );
       });
@@ -91,10 +109,7 @@ export class PreferencesService {
 
   /** Guarda el snapshot completo a Firestore. */
   private async save(prefs: UserPreferences): Promise<void> {
-    if (!this.currentUid) {
-      throw new Error("No hay sesión activa para guardar preferencias.");
-    }
-    await setDoc(this.getDocRef(this.currentUid), prefs);
+    await setDoc(this.getDocRef(this.requireUid()), prefs);
     this.prefsSubject.next(prefs);
   }
 
@@ -163,6 +178,28 @@ export class PreferencesService {
     await this.save({
       ...current,
       examTemplates: current.examTemplates.filter((t) => t.id !== id),
+      defaultTemplateId:
+        current.defaultTemplateId === id ? null : current.defaultTemplateId,
     });
+    await deleteDoc(this.templateImageRef(this.requireUid(), id)).catch(() => undefined);
+  }
+
+  /** Plantilla que se aplica sola al abrir "Generar examen" (null = ninguna). */
+  async setDefaultTemplate(id: string | null): Promise<void> {
+    await this.save({ ...this.current, defaultTemplateId: id });
+  }
+
+  async saveTemplateImage(templateId: string, dataUrl: string): Promise<void> {
+    await setDoc(this.templateImageRef(this.requireUid(), templateId), { dataUrl });
+  }
+
+  async removeTemplateImage(templateId: string): Promise<void> {
+    await deleteDoc(this.templateImageRef(this.requireUid(), templateId));
+  }
+
+  async getTemplateImage(templateId: string): Promise<string | null> {
+    const snap = await getDoc(this.templateImageRef(this.requireUid(), templateId));
+    const dataUrl = snap.exists() ? (snap.data() as any).dataUrl : null;
+    return typeof dataUrl === "string" ? dataUrl : null;
   }
 }

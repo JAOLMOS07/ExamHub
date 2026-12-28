@@ -1,29 +1,21 @@
 import { SABER11_TESTS } from "../domain/taxonomy/saber11";
+import type { ExamSetup } from "../domain/examSetup";
 
 /**
  * Plantilla de examen — un perfil guardado con valores pre-cargados
- * para el formulario de "Generar Examen". El profe lo selecciona y
- * el header se llena automáticamente, evitando re-tipear cada vez.
+ * para el formulario de "Generar examen": encabezado, cuadernillo y
+ * forma de aplicar. El docente la elige (o se abre sola si es la
+ * predeterminada) y solo cambia lo que difiere.
  *
- * Típicamente un profe va a tener una plantilla "Colegio X – Grado Y"
- * que reutiliza en todos sus exámenes.
+ * La imagen del encabezado o el logo no viaja aquí: vive en su propio
+ * documento (ver PreferencesService) para no llenar este.
  */
-export interface ExamTemplate {
+export interface ExamTemplate extends Partial<ExamSetup> {
   id: string;
   /** Nombre interno para identificarla en el selector. Ej: "I.E. San José – 11°". */
   name: string;
-  /** Institución que aparece en el header del PDF. */
-  institution?: string;
-  /** Título del examen. Ej: "Simulacro de Matemáticas – Periodo 1". */
-  title?: string;
-  /** Lugar/dirección que aparece debajo del título. */
-  place?: string;
-  /** Subtítulo informativo (típicamente período / docente). */
-  subtitle?: string;
-  /** Grado que se imprime junto al nombre del estudiante. */
-  grade?: string;
-  /** Layout sugerido: 1col o 2col. */
-  layout?: "1col" | "2col";
+  /** true si la plantilla guarda una imagen de encabezado o logo. */
+  hasImage?: boolean;
 }
 
 /**
@@ -43,6 +35,8 @@ export interface UserPreferences {
   grades: string[];
   /** Plantillas de examen. */
   examTemplates: ExamTemplate[];
+  /** Plantilla que se aplica sola al abrir "Generar examen". */
+  defaultTemplateId: string | null;
 }
 
 /** Preferencias por defecto cuando un usuario nuevo entra y aún no
@@ -51,6 +45,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   subjects: SABER11_TESTS.map((t) => t.label),
   grades: ["6°", "7°", "8°", "9°", "10°", "11°"],
   examTemplates: [],
+  defaultTemplateId: null,
 };
 
 /** Listas por defecto de versiones anteriores, con términos de otro país. */
