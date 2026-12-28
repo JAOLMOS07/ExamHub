@@ -41,6 +41,7 @@ export class PreferencesComponent implements OnInit {
     subjects: [],
     grades: [],
     examTemplates: [],
+    defaultTemplateId: null,
   };
 
   // Inputs temporales para agregar
@@ -155,7 +156,7 @@ export class PreferencesComponent implements OnInit {
     if (!this.editingTemplate) return;
     if (!this.editingTemplate.name.trim()) {
       this.toast.warning(
-        "Ponele un nombre a la plantilla.",
+        "Ponle un nombre a la plantilla.",
         "ExamHub",
         2500
       );
@@ -164,6 +165,16 @@ export class PreferencesComponent implements OnInit {
     await this.prefsService.upsertTemplate(this.editingTemplate);
     this.toast.success("Plantilla guardada", "ExamHub", 1500);
     this.editingTemplate = null;
+  }
+
+  async toggleDefault(id: string): Promise<void> {
+    const next = this.prefs.defaultTemplateId === id ? null : id;
+    await this.prefsService.setDefaultTemplate(next);
+    this.toast.success(
+      next ? "Generar examen abrirá con esta plantilla" : "Generar examen abrirá sin plantilla",
+      "ExamHub",
+      2000
+    );
   }
 
   async removeTemplate(id: string): Promise<void> {

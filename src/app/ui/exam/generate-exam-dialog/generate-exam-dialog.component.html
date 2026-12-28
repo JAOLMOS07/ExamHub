@@ -47,6 +47,90 @@
     </footer>
   } @else {
     <form [formGroup]="examConfigForm" class="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+      <!-- ===================== Plantilla ===================== -->
+      <section class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+        @if (copiedFrom) {
+          <p class="eh-note eh-note--brand">
+            Configuración copiada de "{{ copiedFrom }}". Revisa el título y la fecha antes de generar.
+          </p>
+        }
+        <div class="flex flex-wrap items-center gap-2">
+          <app-icon class="text-slate-500" [icon]="'bookmark'" />
+          @if (templates.length > 0) {
+            <select
+              class="eh-input w-auto flex-1 min-w-[200px]"
+              [ngModel]="selectedTemplateId"
+              (ngModelChange)="applyTemplate($event)"
+              [ngModelOptions]="{ standalone: true }"
+              aria-label="Plantilla"
+            >
+              <option [ngValue]="null">Sin plantilla</option>
+              @for (t of templates; track t.id) {
+                <option [ngValue]="t.id">{{ t.name }}{{ t.id === defaultTemplateId ? " (se abre sola)" : "" }}</option>
+              }
+            </select>
+          } @else {
+            <p class="flex-1 min-w-[200px] text-sm text-slate-600">
+              Guarda esta configuración como plantilla y la próxima vez solo cambias el título.
+            </p>
+          }
+          @if (selectedTemplate && !newTemplate) {
+            <button type="button" class="eh-btn eh-btn--ghost" [disabled]="isSavingTemplate" (click)="updateSelectedTemplate()">
+              <app-icon [icon]="'save'" /> Guardar cambios
+            </button>
+          }
+          @if (!newTemplate) {
+            <button type="button" class="eh-btn eh-btn--secondary" [disabled]="isSavingTemplate" (click)="startNewTemplate()">
+              <app-icon [icon]="'bookmark_add'" /> Guardar como plantilla
+            </button>
+          }
+        </div>
+        @if (selectedTemplate && !newTemplate) {
+          <label class="flex items-center gap-2 text-sm text-slate-600">
+            <input
+              type="checkbox"
+              class="checkbox checkbox-sm checkbox-primary"
+              [ngModel]="selectedIsDefault"
+              (ngModelChange)="toggleDefault($event)"
+              [ngModelOptions]="{ standalone: true }"
+            />
+            Abrir siempre con esta plantilla
+          </label>
+        }
+        @if (newTemplate) {
+          <div class="flex flex-col md:flex-row md:items-end gap-2">
+            <label class="eh-field flex-1">
+              <span>Nombre de la plantilla</span>
+              <input
+                class="eh-input"
+                [(ngModel)]="newTemplate.name"
+                [ngModelOptions]="{ standalone: true }"
+                maxlength="60"
+                placeholder="I.E. San José – 11°"
+              />
+            </label>
+            <label class="flex items-center gap-2 text-sm text-slate-600 md:pb-2.5">
+              <input
+                type="checkbox"
+                class="checkbox checkbox-sm checkbox-primary"
+                [(ngModel)]="newTemplate.makeDefault"
+                [ngModelOptions]="{ standalone: true }"
+              />
+              Abrir siempre con esta
+            </label>
+            <div class="flex gap-2">
+              <button type="button" class="eh-btn eh-btn--ghost" (click)="cancelNewTemplate()">Cancelar</button>
+              <button type="button" class="eh-btn eh-btn--primary" [disabled]="isSavingTemplate" (click)="saveNewTemplate()">
+                <app-icon [icon]="'save'" /> {{ isSavingTemplate ? "Guardando…" : "Guardar" }}
+              </button>
+            </div>
+          </div>
+          <small class="block text-xs text-slate-500">
+            Guarda el encabezado (con la imagen), el cuadernillo, los grupos y la forma de calificar. La fecha siempre es la del día.
+          </small>
+        }
+      </section>
+
       <!-- ===================== 1. Encabezado ===================== -->
       <section>
         <div class="eh-step"><span>1</span> Encabezado del cuadernillo</div>
@@ -60,19 +144,6 @@
               Imagen
             </button>
           </div>
-          @if (templates.length > 0) {
-            <select
-              class="eh-input w-auto flex-1 min-w-[200px]"
-              [ngModel]="selectedTemplateId"
-              (ngModelChange)="applyTemplate($event)"
-              [ngModelOptions]="{ standalone: true }"
-            >
-              <option [ngValue]="null">Usar una plantilla guardada…</option>
-              @for (t of templates; track t.id) {
-                <option [ngValue]="t.id">{{ t.name }}</option>
-              }
-            </select>
-          }
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
@@ -105,12 +176,22 @@
           <label class="eh-field md:col-span-2">
             <span>{{ examConfigForm.value.headerType === "text" ? "Logo (opcional)" : "Imagen de encabezado" }}</span>
             <input
+              #imageInput
               type="file"
               (change)="onFileChange($event)"
               accept="image/png, image/webp, image/jpeg"
               class="file-input file-input-bordered file-input-sm w-full"
             />
           </label>
+          @if (imageLabel) {
+            <div class="md:col-span-2 flex items-center gap-3 text-sm text-slate-600">
+              <img [src]="logoBase64" alt="" class="h-10 max-w-[160px] object-contain rounded border border-slate-200 bg-white" />
+              <span class="flex-1 truncate">{{ imageLabel }}</span>
+              <button type="button" class="eh-btn eh-btn--ghost !h-8" (click)="removeImage()">
+                <app-icon [icon]="'close'" /> Quitar
+              </button>
+            </div>
+          }
         </div>
       </section>
 
@@ -133,7 +214,7 @@
           <div class="grid grid-cols-2 gap-3">
             <label class="eh-field">
               <span class="flex items-center gap-1">Formas distintas <eh-tip title="¿Qué son las formas?">Cada forma tiene las mismas preguntas en otro orden y con las opciones barajadas. Reparte formas distintas a estudiantes que se sientan juntos para evitar la copia: ExamHub sabe la forma de cada hoja por su QR.</eh-tip></span>
-              <input class="eh-input" type="number" min="1" max="30" [(ngModel)]="amount" [ngModelOptions]="{ standalone: true }" />
+              <input class="eh-input" type="number" [min]="minForms" [max]="maxForms" [(ngModel)]="amount" [ngModelOptions]="{ standalone: true }" />
               <small>A, B, C… barajadas.</small>
             </label>
             <label class="eh-field">
@@ -217,14 +298,14 @@
           @if (identification === "personalized") {
             <label class="eh-field">
               <span>Hojas de reserva por forma</span>
-              <input class="eh-input" type="number" min="0" max="50" formControlName="spareSheets" />
+              <input class="eh-input" type="number" min="0" [max]="maxSpareSheets" formControlName="spareSheets" />
               <small>En blanco, para estudiantes nuevos o hojas dañadas.</small>
             </label>
           }
           @if (identification === "code") {
             <label class="eh-field">
               <span>Dígitos del código</span>
-              <input class="eh-input" type="number" min="1" max="10" formControlName="codeDigits" />
+              <input class="eh-input" type="number" [min]="minCodeDigits" [max]="maxCodeDigits" formControlName="codeDigits" />
             </label>
           }
           <label class="eh-field">

@@ -30,6 +30,9 @@
         <button (click)="goToGrade()" class="eh-btn eh-btn--primary" data-tour="ed-grade">
           <app-icon [icon]="'photo_camera'" /> Calificar hojas
         </button>
+        <button (click)="reuseExam()" class="eh-btn eh-btn--secondary" [disabled]="isReusing">
+          <app-icon [icon]="'content_copy'" /> {{ isReusing ? "Copiando…" : "Crear otro igual" }}
+        </button>
         <div class="dropdown dropdown-end" data-tour="ed-export">
           <div tabindex="0" role="button" class="eh-btn eh-btn--secondary cursor-pointer" [class.opacity-50]="isExporting">
             <app-icon [icon]="'download'" /> Exportar

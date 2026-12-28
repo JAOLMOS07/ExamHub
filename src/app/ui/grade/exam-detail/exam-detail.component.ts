@@ -24,6 +24,8 @@ import { buildXlsx, downloadBlob, Sheet } from "../../../core/utils/xlsx.util";
 import { RosterEntry, pendingFromRoster } from "../../../core/domain/roster";
 import { PDFService } from "../../../core/services/pdfService.service";
 import { SheetRequest, SheetsContext, sheetsDocument } from "../../exam/generate-exam-dialog/answer-sheet.pdf";
+import { QuestionService } from "../../../core/services/questionService.service";
+import { itemsInFormOrder, setupFromAssessment } from "../../../core/domain/examSetup";
 
 type Tab = "results" | "competencies" | "items" | "ai";
 
@@ -63,6 +65,7 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
   isLoading = true;
   errorMessage = "";
   isExporting = false;
+  isReusing = false;
 
   readonly aiEnabled: boolean;
   aiReport: AssessmentReport | null = null;
@@ -79,7 +82,8 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
     private ai: AiService,
     private toast: ToastService,
     private confirm: ConfirmService,
-    private pdfService: PDFService
+    private pdfService: PDFService,
+    private questionService: QuestionService
   ) {
     this.aiEnabled = ai.enabled;
   }
@@ -312,6 +316,45 @@ export class ExamDetailComponent implements OnInit, OnDestroy {
   // ---------------------------------------------------------------------
   //  Acciones
   // ---------------------------------------------------------------------
+
+  /**
+   * Pone las preguntas y la configuración de esta evaluación en
+   * "Generar examen" para aplicar otra igual o ajustarla.
+   */
+  async reuseExam(): Promise<void> {
+    if (!this.exam || this.isReusing) return;
+    if (this.questionService.currentCount > 0) {
+      const ok = await this.confirm.ask({
+        title: "¿Reemplazar el examen en curso?",
+        message:
+          "Ya tienes preguntas seleccionadas. Se cambiarán por las de esta evaluación; las tuyas siguen en el banco.",
+        confirmText: "Sí, reemplazar",
+      });
+      if (!ok) return;
+    }
+    this.isReusing = true;
+    try {
+      const items =
+        this.snapshot.size > 0 ? [...this.snapshot.values()] : await this.gradingService.getSnapshotItems(this.exam.id);
+      if (items.length === 0) {
+        this.toast.warning("Esta evaluación no guardó sus preguntas, así que no se puede copiar.", "ExamHub", 4500);
+        return;
+      }
+      const ordered = itemsInFormOrder(items, this.exam.forms[0]?.key ?? []);
+      this.questionService.replaceExam(ordered, setupFromAssessment(this.exam));
+      this.toast.success(
+        `${ordered.length} ${ordered.length === 1 ? "pregunta lista" : "preguntas listas"}. Ajusta lo que quieras y genera.`,
+        "ExamHub",
+        3500
+      );
+      await this.router.navigateByUrl(MODULES.HOME.HOME);
+    } catch (err) {
+      console.error("No se pudo copiar la evaluación:", err);
+      this.toast.danger("No pudimos cargar las preguntas de esta evaluación. Revisa tu conexión.", "ExamHub", 4500);
+    } finally {
+      this.isReusing = false;
+    }
+  }
 
   goToGrade(): void {
     if (this.exam) this.router.navigateByUrl(MODULES.GRADE.EXAM_GRADE(this.exam.id));

@@ -21,6 +21,7 @@
 import { QuestionKind } from "./questionKind.enum";
 import { DetectedAnswer } from "./gradedExam.model";
 import { RosterEntry } from "../domain/roster";
+import type { ExamSetup } from "../domain/examSetup";
 
 export type { RosterEntry };
 
@@ -99,6 +100,8 @@ export interface Assessment {
   createdAt: number;
   /** true si vino de la migración de `/exams` (v1). */
   legacy?: boolean;
+  /** Opciones con las que se generó, para crear otra igual. */
+  setup?: ExamSetup;
 }
 
 export interface TestScore {
