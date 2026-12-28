@@ -25,232 +25,254 @@
     }
   </header>
 
-  <form [formGroup]="examConfigForm" class="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-    <!-- ===================== 1. Encabezado ===================== -->
-    <section>
-      <div class="eh-step"><span>1</span> Encabezado del cuadernillo</div>
-
-      <div class="flex flex-wrap items-center gap-3 mb-4">
-        <div class="eh-segmented">
-          <button type="button" [class.is-active]="examConfigForm.value.headerType === 'text'" (click)="examConfigForm.patchValue({ headerType: 'text' })">
-            Texto
-          </button>
-          <button type="button" [class.is-active]="examConfigForm.value.headerType === 'image'" (click)="examConfigForm.patchValue({ headerType: 'image' })">
-            Imagen
-          </button>
-        </div>
-        @if (templates.length > 0) {
-          <select
-            class="eh-input w-auto flex-1 min-w-[200px]"
-            [ngModel]="selectedTemplateId"
-            (ngModelChange)="applyTemplate($event)"
-            [ngModelOptions]="{ standalone: true }"
-          >
-            <option [ngValue]="null">Usar una plantilla guardada…</option>
-            @for (t of templates; track t.id) {
-              <option [ngValue]="t.id">{{ t.name }}</option>
-            }
-          </select>
-        }
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
-        <label class="eh-field md:col-span-2">
-          <span>Título del examen <em>*</em></span>
-          <input class="eh-input" formControlName="title" placeholder="Simulacro Saber 11 — Periodo 1" />
-        </label>
-        @if (examConfigForm.value.headerType === "text") {
-          <label class="eh-field">
-            <span>Institución</span>
-            <input class="eh-input" formControlName="institution" placeholder="I.E. San José" />
-          </label>
-          <label class="eh-field">
-            <span>Sede o lugar</span>
-            <input class="eh-input" formControlName="place" placeholder="Sede principal · Jornada mañana" />
-          </label>
-          <label class="eh-field md:col-span-2">
-            <span>Subtítulo</span>
-            <input class="eh-input" formControlName="subtitle" placeholder="Coordinación académica 2026" />
-          </label>
-        }
-        <label class="eh-field">
-          <span>Fecha</span>
-          <input class="eh-input" type="date" formControlName="date" />
-        </label>
-        <label class="eh-field">
-          <span>Grado</span>
-          <input class="eh-input" formControlName="grade" placeholder="11°" />
-        </label>
-        <label class="eh-field md:col-span-2">
-          <span>{{ examConfigForm.value.headerType === "text" ? "Logo (opcional)" : "Imagen de encabezado" }}</span>
-          <input
-            type="file"
-            (change)="onFileChange($event)"
-            accept="image/png, image/webp, image/jpeg"
-            class="file-input file-input-bordered file-input-sm w-full"
-          />
-        </label>
-      </div>
+  @if (saved) {
+    <section class="flex-1 overflow-y-auto px-6 py-8 text-center">
+      <span class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 mb-3">
+        <app-icon [icon]="'check'" />
+      </span>
+      <h3 class="text-lg font-semibold text-slate-900">Evaluación guardada: {{ saved.title }}</h3>
+      <p class="text-sm text-slate-600 mt-1">{{ saved.message }}</p>
+      <p class="text-sm text-slate-500 mt-3">
+        Si la descarga no empezó o necesitas otra copia del cuadernillo, descárgalo de nuevo aquí.
+      </p>
     </section>
+    <footer class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row justify-end gap-2">
+      <button type="button" class="eh-btn eh-btn--ghost" (click)="cancel()">Cerrar</button>
+      <button type="button" class="eh-btn eh-btn--secondary" [disabled]="isGenerating" (click)="downloadAgain()">
+        <app-icon [icon]="'download'" /> {{ isGenerating ? "Descargando…" : "Descargar de nuevo" }}
+      </button>
+      <a class="eh-btn eh-btn--primary" [routerLink]="savedRoute" (click)="cancel()">
+        <app-icon [icon]="'arrow_forward'" /> Ir a la evaluación
+      </a>
+    </footer>
+  } @else {
+    <form [formGroup]="examConfigForm" class="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+      <!-- ===================== 1. Encabezado ===================== -->
+      <section>
+        <div class="eh-step"><span>1</span> Encabezado del cuadernillo</div>
 
-    <!-- ===================== 2. Cuadernillo ===================== -->
-    <section>
-      <div class="eh-step"><span>2</span> Cuadernillo</div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="eh-field">
-          <span>Disposición</span>
+        <div class="flex flex-wrap items-center gap-3 mb-4">
           <div class="eh-segmented">
-            <button type="button" [class.is-active]="examConfigForm.value.layout === '2col'" (click)="examConfigForm.patchValue({ layout: '2col' })">
-              2 columnas
+            <button type="button" [class.is-active]="examConfigForm.value.headerType === 'text'" (click)="examConfigForm.patchValue({ headerType: 'text' })">
+              Texto
             </button>
-            <button type="button" [class.is-active]="examConfigForm.value.layout === '1col'" (click)="examConfigForm.patchValue({ layout: '1col' })">
-              1 columna
+            <button type="button" [class.is-active]="examConfigForm.value.headerType === 'image'" (click)="examConfigForm.patchValue({ headerType: 'image' })">
+              Imagen
             </button>
           </div>
-          <small>2 columnas ahorra papel; las preguntas se reparten solas y nunca se parten.</small>
+          @if (templates.length > 0) {
+            <select
+              class="eh-input w-auto flex-1 min-w-[200px]"
+              [ngModel]="selectedTemplateId"
+              (ngModelChange)="applyTemplate($event)"
+              [ngModelOptions]="{ standalone: true }"
+            >
+              <option [ngValue]="null">Usar una plantilla guardada…</option>
+              @for (t of templates; track t.id) {
+                <option [ngValue]="t.id">{{ t.name }}</option>
+              }
+            </select>
+          }
         </div>
-        <div class="grid grid-cols-2 gap-3">
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-3">
+          <label class="eh-field md:col-span-2">
+            <span>Título del examen <em>*</em></span>
+            <input class="eh-input" formControlName="title" placeholder="Simulacro Saber 11 — Periodo 1" />
+          </label>
+          @if (examConfigForm.value.headerType === "text") {
+            <label class="eh-field">
+              <span>Institución</span>
+              <input class="eh-input" formControlName="institution" placeholder="I.E. San José" />
+            </label>
+            <label class="eh-field">
+              <span>Sede o lugar</span>
+              <input class="eh-input" formControlName="place" placeholder="Sede principal · Jornada mañana" />
+            </label>
+            <label class="eh-field md:col-span-2">
+              <span>Subtítulo</span>
+              <input class="eh-input" formControlName="subtitle" placeholder="Coordinación académica 2026" />
+            </label>
+          }
           <label class="eh-field">
-            <span class="flex items-center gap-1">Formas distintas <eh-tip title="¿Qué son las formas?">Cada forma tiene las mismas preguntas en otro orden y con las opciones barajadas. Reparte formas distintas a estudiantes que se sientan juntos para evitar la copia: ExamHub sabe la forma de cada hoja por su QR.</eh-tip></span>
-            <input class="eh-input" type="number" min="1" max="30" [(ngModel)]="amount" [ngModelOptions]="{ standalone: true }" />
-            <small>A, B, C… barajadas.</small>
+            <span>Fecha</span>
+            <input class="eh-input" type="date" formControlName="date" />
           </label>
           <label class="eh-field">
-            <span>Preguntas por forma</span>
-            <input class="eh-input" type="number" min="1" [max]="exam.length" [(ngModel)]="amountQuestions" [ngModelOptions]="{ standalone: true }" />
+            <span>Grado</span>
+            <input class="eh-input" formControlName="grade" placeholder="11°" />
+          </label>
+          <label class="eh-field md:col-span-2">
+            <span>{{ examConfigForm.value.headerType === "text" ? "Logo (opcional)" : "Imagen de encabezado" }}</span>
+            <input
+              type="file"
+              (change)="onFileChange($event)"
+              accept="image/png, image/webp, image/jpeg"
+              class="file-input file-input-bordered file-input-sm w-full"
+            />
           </label>
         </div>
-      </div>
+      </section>
 
-      <div class="mt-4 space-y-2">
-        <label class="eh-switch-row">
-          <input type="checkbox" class="toggle toggle-primary toggle-sm" formControlName="simulacro" />
-          <span>
-            <strong>Simulacro tipo ICFES</strong>
-            <small>Ordena por prueba (Lectura Crítica, Matemáticas, Sociales, Ciencias, Inglés) y reporta puntaje por prueba y global.</small>
-          </span>
-        </label>
-        @if (examConfigForm.value.simulacro && unalignedCount > 0) {
-          <p class="eh-note eh-note--amber">
-            {{ unalignedCount }} pregunta(s) no tienen prueba ICFES asignada: irán al final y no contarán en el puntaje por prueba.
-          </p>
-        }
-        <label class="eh-switch-row">
-          <input type="checkbox" class="toggle toggle-primary toggle-sm" formControlName="includeTeacherKey" />
-          <span>
-            <strong>Incluir la clave del docente</strong>
-            <small>Una hoja con las respuestas correctas al final de cada cuadernillo.</small>
-          </span>
-        </label>
-      </div>
-    </section>
+      <!-- ===================== 2. Cuadernillo ===================== -->
+      <section>
+        <div class="eh-step"><span>2</span> Cuadernillo</div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="eh-field">
+            <span>Disposición</span>
+            <div class="eh-segmented">
+              <button type="button" [class.is-active]="examConfigForm.value.layout === '2col'" (click)="examConfigForm.patchValue({ layout: '2col' })">
+                2 columnas
+              </button>
+              <button type="button" [class.is-active]="examConfigForm.value.layout === '1col'" (click)="examConfigForm.patchValue({ layout: '1col' })">
+                1 columna
+              </button>
+            </div>
+            <small>2 columnas ahorra papel; las preguntas se reparten solas y nunca se parten.</small>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="eh-field">
+              <span class="flex items-center gap-1">Formas distintas <eh-tip title="¿Qué son las formas?">Cada forma tiene las mismas preguntas en otro orden y con las opciones barajadas. Reparte formas distintas a estudiantes que se sientan juntos para evitar la copia: ExamHub sabe la forma de cada hoja por su QR.</eh-tip></span>
+              <input class="eh-input" type="number" min="1" max="30" [(ngModel)]="amount" [ngModelOptions]="{ standalone: true }" />
+              <small>A, B, C… barajadas.</small>
+            </label>
+            <label class="eh-field">
+              <span>Preguntas por forma</span>
+              <input class="eh-input" type="number" min="1" [max]="questionCount" [(ngModel)]="amountQuestions" [ngModelOptions]="{ standalone: true }" />
+            </label>
+          </div>
+        </div>
 
-    <!-- ===================== 3. Aplicación ===================== -->
-    <section>
-      <div class="eh-step"><span>3</span> Aplicación y calificación <eh-tip title="¿Cómo se identifica al estudiante?">Personalizada (recomendada): cada hoja sale impresa con el nombre del estudiante y un QR, y nadie se equivoca. Genérica: hojas en blanco; eliges al estudiante al calificar. Con código: el estudiante rellena su código en burbujas.</eh-tip></div>
+        <div class="mt-4 space-y-2">
+          <label class="eh-switch-row">
+            <input type="checkbox" class="toggle toggle-primary toggle-sm" formControlName="simulacro" />
+            <span>
+              <strong>Simulacro tipo ICFES</strong>
+              <small>Ordena por prueba (Lectura Crítica, Matemáticas, Sociales, Ciencias, Inglés) y reporta puntaje por prueba y global.</small>
+            </span>
+          </label>
+          @if (examConfigForm.value.simulacro && unalignedCount > 0) {
+            <p class="eh-note eh-note--amber">
+              {{ unalignedCount }} pregunta(s) no tienen prueba ICFES asignada: irán al final y no contarán en el puntaje por prueba.
+            </p>
+          }
+          <label class="eh-switch-row">
+            <input type="checkbox" class="toggle toggle-primary toggle-sm" formControlName="includeTeacherKey" />
+            <span>
+              <strong>Incluir la clave del docente</strong>
+              <small>Una hoja con las respuestas correctas al final de cada cuadernillo.</small>
+            </span>
+          </label>
+        </div>
+      </section>
 
-      <div class="eh-field mb-4">
-        <span>Grupos que presentan el examen</span>
-        @if (groups.length === 0) {
-          <small>
-            No hay grupos este año. Puedes crearlos en <a routerLink="/students" (click)="cancel()" class="text-brand-700 underline">Estudiantes</a>,
-            o generar con hojas en blanco.
-          </small>
-        } @else {
-          <div class="flex flex-wrap gap-2">
-            @for (g of groups; track g.id) {
+      <!-- ===================== 3. Aplicación ===================== -->
+      <section>
+        <div class="eh-step"><span>3</span> Aplicación y calificación <eh-tip title="¿Cómo se identifica al estudiante?">Personalizada (recomendada): cada hoja sale impresa con el nombre del estudiante y un QR, y nadie se equivoca. Genérica: hojas en blanco; eliges al estudiante al calificar. Con código: el estudiante rellena su código en burbujas.</eh-tip></div>
+
+        <div class="eh-field mb-4">
+          <span>Grupos que presentan el examen</span>
+          @if (groups.length === 0) {
+            <small>
+              No hay grupos este año. Puedes crearlos en <a routerLink="/students" (click)="cancel()" class="text-brand-700 underline">Estudiantes</a>,
+              o generar con hojas en blanco.
+            </small>
+          } @else {
+            <div class="flex flex-wrap gap-2">
+              @for (g of groups; track g.id) {
+                <button
+                  type="button"
+                  class="eh-chip"
+                  [class.is-active]="selectedGroupIds.includes(g.id)"
+                  (click)="toggleGroup(g.id, !selectedGroupIds.includes(g.id))"
+                >
+                  {{ g.name }}
+                  <span class="opacity-60">· {{ studentsIn(g.id) }}</span>
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="eh-field">
+          <span>¿Cómo se identifica cada estudiante?</span>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+            @for (opt of identificationOptions; track opt.id) {
               <button
                 type="button"
-                class="eh-chip"
-                [class.is-active]="selectedGroupIds.includes(g.id)"
-                (click)="toggleGroup(g.id, !selectedGroupIds.includes(g.id))"
+                class="eh-option"
+                [class.is-active]="identification === opt.id"
+                [disabled]="opt.id === 'personalized' && groups.length === 0"
+                (click)="setIdentification(opt.id)"
               >
-                {{ g.name }}
-                <span class="opacity-60">· {{ studentsIn(g.id) }}</span>
+                <app-icon [icon]="opt.icon" />
+                <strong>{{ opt.title }}</strong>
+                <small>{{ opt.text }}</small>
               </button>
             }
           </div>
-        }
-      </div>
+        </div>
 
-      <div class="eh-field">
-        <span>¿Cómo se identifica cada estudiante?</span>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-          @for (opt of identificationOptions; track opt.id) {
-            <button
-              type="button"
-              class="eh-option"
-              [class.is-active]="identification === opt.id"
-              [disabled]="opt.id === 'personalized' && groups.length === 0"
-              (click)="setIdentification(opt.id)"
-            >
-              <app-icon [icon]="opt.icon" />
-              <strong>{{ opt.title }}</strong>
-              <small>{{ opt.text }}</small>
-            </button>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
+          @if (identification === "personalized") {
+            <label class="eh-field">
+              <span>Hojas de reserva por forma</span>
+              <input class="eh-input" type="number" min="0" max="50" formControlName="spareSheets" />
+              <small>En blanco, para estudiantes nuevos o hojas dañadas.</small>
+            </label>
           }
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4">
-        @if (identification === "personalized") {
+          @if (identification === "code") {
+            <label class="eh-field">
+              <span>Dígitos del código</span>
+              <input class="eh-input" type="number" min="1" max="10" formControlName="codeDigits" />
+            </label>
+          }
           <label class="eh-field">
-            <span>Hojas de reserva por forma</span>
-            <input class="eh-input" type="number" min="0" max="50" formControlName="spareSheets" />
-            <small>En blanco, para estudiantes nuevos o hojas dañadas.</small>
+            <span>Nota máxima</span>
+            <input class="eh-input" type="number" min="1" max="100" step="0.5" formControlName="maxScore" />
           </label>
-        }
-        @if (identification === "code") {
-          <label class="eh-field">
-            <span>Dígitos del código</span>
-            <input class="eh-input" type="number" min="1" max="10" formControlName="codeDigits" />
-          </label>
-        }
-        <label class="eh-field">
-          <span>Nota máxima</span>
-          <input class="eh-input" type="number" min="1" max="100" step="0.5" formControlName="maxScore" />
-        </label>
-        <div class="eh-field">
-          <span>Capacidad de la hoja</span>
-          <p class="text-sm text-slate-700 pt-2">{{ sheetCapacity }} preguntas por hoja de respuestas</p>
-        </div>
-      </div>
-
-      @if (identification === "personalized" && selectedGroupIds.length > 0) {
-        <p class="eh-note eh-note--brand mt-4">
-          Se imprimirán {{ rosterStudents.length }} hojas con nombre, ordenadas por grupo y apellido. Las formas
-          se alternan por orden de lista para que compañeros vecinos tengan formas distintas; cada hoja indica qué
-          cuadernillo entregar. El PDF de hojas empieza con la lista de entrega por grupo.
-        </p>
-        @if (printPlan.length > 0) {
-          <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
-            <span class="text-slate-600">Imprime:</span>
-            @for (p of printPlan; track p.label) {
-              <span class="eh-tag !text-sm !py-1 !px-2.5"><strong class="text-slate-900">{{ p.count }}</strong>&nbsp;de la forma {{ p.label }}</span>
-            }
+          <div class="eh-field">
+            <span>Capacidad de la hoja</span>
+            <p class="text-sm text-slate-700 pt-2">{{ sheetCapacity }} preguntas por hoja de respuestas</p>
           </div>
-        }
-      }
-    </section>
-  </form>
+        </div>
 
-  <!-- ===================== Pie ===================== -->
-  <footer class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center gap-3">
-    <div class="flex-1 min-w-0 text-sm">
-      @if (blockingReason) {
-        <p class="text-amber-700 flex items-center gap-1"><app-icon [icon]="'info'" /> {{ blockingReason }}</p>
-      } @else {
-        <p class="text-slate-600">Se generarán: <strong class="text-slate-900">{{ outputSummary }}</strong></p>
-      }
-    </div>
-    <div class="flex gap-2 justify-end">
-      <button type="button" class="eh-btn eh-btn--ghost" (click)="cancel()">Cancelar</button>
-      <button type="button" class="eh-btn eh-btn--secondary" [disabled]="isGenerating" (click)="preview()">
-        <app-icon [icon]="'visibility'" /> Vista previa
-      </button>
-      <button type="button" class="eh-btn eh-btn--primary" [disabled]="isGenerating || !!blockingReason" (click)="generate()">
-        <app-icon [icon]="'print'" /> {{ isGenerating ? "Generando…" : "Generar y guardar" }}
-      </button>
-    </div>
-  </footer>
+        @if (identification === "personalized" && selectedGroupIds.length > 0) {
+          <p class="eh-note eh-note--brand mt-4">
+            Se imprimirán {{ rosterStudents.length }} hojas con nombre, ordenadas por grupo y apellido. Las formas
+            se alternan por orden de lista para que compañeros vecinos tengan formas distintas; cada hoja indica qué
+            cuadernillo entregar. El PDF de hojas empieza con la lista de entrega por grupo.
+          </p>
+          @if (printPlan.length > 0) {
+            <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+              <span class="text-slate-600">Imprime:</span>
+              @for (p of printPlan; track p.label) {
+                <span class="eh-tag !text-sm !py-1 !px-2.5"><strong class="text-slate-900">{{ p.count }}</strong>&nbsp;de la forma {{ p.label }}</span>
+              }
+            </div>
+          }
+        }
+      </section>
+    </form>
+
+    <!-- ===================== Pie ===================== -->
+    <footer class="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-col md:flex-row md:items-center gap-3">
+      <div class="flex-1 min-w-0 text-sm">
+        @if (blockingReason) {
+          <p class="text-amber-700 flex items-center gap-1"><app-icon [icon]="'info'" /> {{ blockingReason }}</p>
+        } @else {
+          <p class="text-slate-600">Se generarán: <strong class="text-slate-900">{{ outputSummary }}</strong></p>
+        }
+      </div>
+      <div class="flex gap-2 justify-end">
+        <button type="button" class="eh-btn eh-btn--ghost" (click)="cancel()">Cancelar</button>
+        <button type="button" class="eh-btn eh-btn--secondary" [disabled]="isGenerating" (click)="preview()">
+          <app-icon [icon]="'visibility'" /> Vista previa
+        </button>
+        <button type="button" class="eh-btn eh-btn--primary" [disabled]="isGenerating || !!blockingReason" (click)="generate()">
+          <app-icon [icon]="'print'" /> {{ isGenerating ? "Generando…" : "Generar y guardar" }}
+        </button>
+      </div>
+    </footer>
+  }
 </div>

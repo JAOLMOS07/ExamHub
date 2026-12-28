@@ -316,6 +316,8 @@ export class HomeComponent implements OnDestroy {
   /** Preferencias del usuario (materias y grados predefinidos). */
   prefSubjects: string[] = [];
   prefGrades: string[] = [];
+  /** Docente sin colegio: el banco es su espacio personal. */
+  isPersonalSpace = false;
 
   constructor(
     public dialog: MatDialog,
@@ -352,6 +354,8 @@ export class HomeComponent implements OnDestroy {
         this.currentPassage = null;
         this.loadDocuments();
       });
+
+    this.tenant.org$.subscribe((org) => (this.isPersonalSpace = org?.kind === "personal"));
 
     this.migration
       .needsMigration()

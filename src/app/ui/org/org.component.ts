@@ -57,6 +57,8 @@ export class OrgComponent implements OnInit, OnDestroy {
   schoolForm = { name: "", nit: "", daneCode: "", city: "" };
   showCreateSchool = false;
   isSaving = false;
+  /** Solo quien tiene datos de la versión anterior sin copiar ve la migración. */
+  showMigration = false;
   isMigrating = false;
   migrationStatus = "";
   demoBusy = false;
@@ -95,6 +97,10 @@ export class OrgComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.catalog.isPlatformAdmin().then((v) => (this.isPlatformAdmin = v));
+    this.migration
+      .needsMigration()
+      .then((needed) => (this.showMigration = needed))
+      .catch(() => (this.showMigration = false));
     this.subs.push(
       combineLatest([this.tenant.org$, this.tenant.role$, this.tenant.user$]).subscribe(
         ([org, role, user]) => {
@@ -285,6 +291,7 @@ export class OrgComponent implements OnInit, OnDestroy {
     this.isMigrating = true;
     try {
       const r = await this.migration.migrate(this.activeOrgId, (m) => (this.migrationStatus = m));
+      this.showMigration = false;
       this.toast.success(
         `Listo: ${r.questions} preguntas y ${r.exams} exámenes copiados.`,
         "ExamHub",
