@@ -60,6 +60,8 @@ export class GradingComponent implements OnInit, OnDestroy {
   assessment: Assessment | null = null;
   form: FormDef | null = null;
   detected: DetectedAnswer[] = [];
+  /** Preguntas con lectura dudosa que el docente aún no confirma. */
+  toReview = new Set<number>();
   manualScores: Record<number, number> = {};
   pagesScanned = new Set<number>();
   currentPage = 1;
@@ -165,6 +167,7 @@ export class GradingComponent implements OnInit, OnDestroy {
   private resetAnswers(): void {
     this.detected = new Array(this.form?.key.length ?? 0).fill(null);
     this.manualScores = {};
+    this.toReview = new Set();
     this.pagesScanned = new Set();
     this.lastSource = "assisted";
   }
@@ -219,11 +222,13 @@ export class GradingComponent implements OnInit, OnDestroy {
 
   toggleAnswer(i: number, letter: string): void {
     this.detected[i] = this.detected[i] === letter ? null : letter;
+    this.toReview.delete(i);
     if (this.lastSource === "omr") this.lastSource = "mixed";
   }
 
   markMulti(i: number): void {
     this.detected[i] = this.detected[i] === "MULTI" ? null : "MULTI";
+    this.toReview.delete(i);
     if (this.lastSource === "omr") this.lastSource = "mixed";
   }
 
@@ -322,10 +327,14 @@ export class GradingComponent implements OnInit, OnDestroy {
         await this.processPhoto(file);
       }
       const missing = this.pages.filter((p) => !this.pagesScanned.has(p));
+      const doubtful = this.toReview.size;
       this.omrStatus =
-        missing.length > 0
+        (missing.length > 0
           ? `Faltan las hojas: ${missing.join(", ")}. Revisa y corrige lo detectado.`
-          : "Hojas procesadas. Revisa y corrige lo que haga falta antes de guardar.";
+          : "Hojas procesadas. Revisa y corrige lo que haga falta antes de guardar.") +
+        (doubtful > 0
+          ? ` ${doubtful === 1 ? "Una pregunta quedó" : `${doubtful} preguntas quedaron`} en amarillo para que confirmes la marca.`
+          : "");
     } catch (err: any) {
       console.error("OMR error:", err);
       const msg =
@@ -384,6 +393,7 @@ export class GradingComponent implements OnInit, OnDestroy {
         assessment.letters
       );
       this.detected = result.answers;
+      this.toReview = new Set(result.review);
       this.omrPreviewDataUrl = result.previewDataUrl;
     } else {
       const layout = computeSheetLayout({
@@ -400,7 +410,11 @@ export class GradingComponent implements OnInit, OnDestroy {
       }
       const read = await this.omrService.detectSheet(image, pageLayout, assessment.letters);
       const next = [...this.detected];
-      read.answers.forEach((ans, idx) => (next[idx] = ans));
+      read.answers.forEach((ans, idx) => {
+        next[idx] = ans;
+        if (read.review.has(idx)) this.toReview.add(idx);
+        else this.toReview.delete(idx);
+      });
       this.detected = next;
       this.omrPreviewDataUrl = read.previewDataUrl;
       if (read.code && !this.selectedStudentId) this.identifyByCode(read.code);

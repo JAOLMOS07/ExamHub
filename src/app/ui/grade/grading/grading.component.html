@@ -108,7 +108,7 @@
       @if (omrPreviewDataUrl) {
         <details class="mt-4">
           <summary class="text-xs font-medium text-slate-600 cursor-pointer">
-            Ver la detección (verde = marcada, rojo = doble marca)
+            Ver la detección (verde = marcada, rojo = doble marca, amarillo = revisar)
           </summary>
           <img [src]="omrPreviewDataUrl" alt="Detección de burbujas" class="mt-2 max-w-full border border-slate-200 rounded-lg" />
         </details>
@@ -197,7 +197,9 @@
             [class.bg-green-50]="row.isCorrect"
             [class.bg-red-50]="!row.isCorrect && !row.isUngradable && detected[row.index] !== null"
             [class.bg-slate-50]="row.isUngradable"
-            [title]="competencyLabel(row.entry)"
+            [class.ring-2]="toReview.has(row.index)"
+            [class.ring-amber-400]="toReview.has(row.index)"
+            [title]="toReview.has(row.index) ? 'Marca dudosa: confirma la burbuja' : competencyLabel(row.entry)"
           >
             <span class="w-8 text-xs font-mono font-semibold text-slate-600 flex-shrink-0">
               {{ (row.index + 1).toString().padStart(2, "0") }}

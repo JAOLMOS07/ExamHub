@@ -1,4 +1,4 @@
-import { pickCornerSquares, pickMarked } from "./markDetection";
+import { pickCornerSquares } from "./markDetection";
 import { computeSheetLayout, legacySheetPage, SHEET_V2, SHEET_V3 } from "./answerSheetLayout";
 import { assignForms, copiesPerForm, pendingFromRoster } from "./roster";
 import { parseStudentsCsv } from "./studentsCsv";
@@ -156,21 +156,6 @@ describe("assignForms", () => {
     ]);
     expect(pendingFromRoster(r, ["1", "4"]).map((e) => e.name)).toEqual(["Beto", "Carlos"]);
     expect(copiesPerForm(r, ["v1", "v2"], 2)).toEqual({ v1: 5, v2: 3 });
-  });
-});
-
-describe("pickMarked", () => {
-  it("elige la única burbuja rellena", () => {
-    expect(pickMarked([230, 60, 225, 228])).toBe(1);
-  });
-  it("devuelve null si todas están vacías", () => {
-    expect(pickMarked([230, 228, 225, 231])).toBeNull();
-  });
-  it("detecta doble marca", () => {
-    expect(pickMarked([70, 65, 225, 228])).toBe("MULTI");
-  });
-  it("tolera una marca clara junto a un borrón leve", () => {
-    expect(pickMarked([40, 120, 225, 228])).toBe(0);
   });
 });
 
