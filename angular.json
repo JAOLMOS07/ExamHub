@@ -22,7 +22,9 @@
               "src/favicon.ico",
               "src/manifest.webmanifest",
               "src/assets",
-              { "glob": "_redirects", "input": "src", "output": "/" }
+              { "glob": "_redirects", "input": "src", "output": "/" },
+              { "glob": "opencv.js", "input": "node_modules/@techstark/opencv-js/dist", "output": "/vendor/opencv" },
+              { "glob": "LICENSE", "input": "node_modules/@techstark/opencv-js", "output": "/vendor/opencv" }
             ],
             "styles": [
               "@angular/material/prebuilt-themes/deeppurple-amber.css",
