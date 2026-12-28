@@ -2,7 +2,18 @@
 declare const require: (m: string) => any;
 declare const process: { cwd(): string };
 
-import { autoSimulacro, contributionProblem, filterUnits, mixCounts, unitsFromImport, unitsToFolder, CatalogUnit } from "./catalog";
+import {
+  MAX_UNIT_QUESTIONS,
+  autoSimulacro,
+  catalogErrorReason,
+  contributionProblem,
+  filterUnits,
+  isPermissionError,
+  mixCounts,
+  unitsFromImport,
+  unitsToFolder,
+  CatalogUnit,
+} from "./catalog";
 import { parseBankInput } from "./bankImport";
 import { createRng } from "./rng";
 import { QuestionKind } from "../models/questionKind.enum";
@@ -77,6 +88,16 @@ describe("catálogo: de un banco importado a unidades", () => {
     expect(skipped[0]).toContain("falta la prueba");
   });
 
+  it("omite con aviso una lectura con más preguntas de las que admiten las reglas", () => {
+    const question = { question: "¿Qué idea defiende el autor del texto?", options: ["a", "b", "c", "d"], answer: "A", test: "lectura_critica", competency: "reflexionar_evaluar" };
+    const passage = (title: string, n: number) => ({ title, text: "Texto", questions: Array.from({ length: n }, () => question) });
+    const r = parseBankInput(JSON.stringify({ passages: [passage("Cabe", MAX_UNIT_QUESTIONS), passage("Larga", MAX_UNIT_QUESTIONS + 1)] }));
+    const { units, skipped } = unitsFromImport(r.root, base, id);
+    expect(units.map((u) => u.title)).toEqual(["Cabe"]);
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0]).toContain('"Larga"');
+  });
+
   it("valida los aportes", () => {
     expect(contributionProblem(mc("Una pregunta bien formulada", "matematicas", "argumentacion"))).toBeNull();
     expect(contributionProblem(mc("Una pregunta bien formulada", "matematicas", "xx"))).toContain("competencia");
@@ -125,6 +146,24 @@ describe("catálogo: filtros y simulacro automático", () => {
     expect(f.folders[0].folders.map((x) => x.name)).toEqual(["Lectura Crítica"]);
     expect(f.folders[0].folders[0].passages).toHaveLength(2);
     expect(f.folders[0].folders[0].questions).toHaveLength(6);
+  });
+});
+
+describe("catálogo: errores de Firestore", () => {
+  it("reconoce el error de permisos con o sin prefijo", () => {
+    expect(isPermissionError({ code: "permission-denied" })).toBe(true);
+    expect(isPermissionError({ code: "firestore/permission-denied" })).toBe(true);
+    expect(isPermissionError({ code: "unavailable" })).toBe(false);
+    expect(isPermissionError(new Error("x"))).toBe(false);
+    expect(isPermissionError(null)).toBe(false);
+  });
+
+  it("explica cada causa sin confundirla con un banco vacío", () => {
+    expect(catalogErrorReason({ code: "permission-denied" })).toContain("permiso");
+    expect(catalogErrorReason({ code: "unauthenticated" })).toContain("sesión");
+    expect(catalogErrorReason({ code: "unavailable" })).toContain("conexión");
+    expect(catalogErrorReason({ code: "failed-precondition" })).toContain("índice");
+    expect(catalogErrorReason(undefined)).toBe("Ocurrió un error inesperado.");
   });
 });
 

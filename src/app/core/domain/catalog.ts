@@ -40,6 +40,9 @@ export interface CatalogUnit {
   updatedAt: number;
 }
 
+/** Máximo de preguntas por unidad; firestore.rules exige lo mismo al crear. */
+export const MAX_UNIT_QUESTIONS = 20;
+
 export interface CatalogFilters {
   test?: string;
   competency?: string;
@@ -83,6 +86,10 @@ export function unitsFromImport(
         return !problem;
       });
       if (valid.length === 0) continue;
+      if (valid.length > MAX_UNIT_QUESTIONS) {
+        skipped.push(`Lectura "${p.title}": tiene ${valid.length} preguntas y el máximo es ${MAX_UNIT_QUESTIONS}`);
+        continue;
+      }
       units.push(makeUnit("passage", valid, { topic, title: p.title, text: p.text }, base, newId(), now));
     }
     for (const sub of f.folders) walk(sub, [...topics, sub.name]);
@@ -130,6 +137,31 @@ export function contributionProblem(q: ImportQuestion): string | null {
   if (opts.filter((o) => o.correct).length !== 1) return "debe tener exactamente una respuesta correcta";
   if (q.text.trim().length < 15) return "el enunciado es muy corto";
   return null;
+}
+
+// ---------------------------------------------------------------------
+//  Errores de Firestore
+// ---------------------------------------------------------------------
+
+function errorCode(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : "";
+}
+
+export function isPermissionError(err: unknown): boolean {
+  return errorCode(err).endsWith("permission-denied");
+}
+
+/** Por qué falló una lectura o escritura del catálogo, para mostrarlo en pantalla. */
+export function catalogErrorReason(err: unknown): string {
+  const code = errorCode(err);
+  if (code.endsWith("permission-denied")) return "El servidor no dio permiso para esta acción.";
+  if (code.endsWith("unauthenticated")) return "Tu sesión expiró. Vuelve a iniciar sesión.";
+  if (code.endsWith("unavailable") || code.endsWith("deadline-exceeded")) {
+    return "No hay conexión con el servidor. Revisa tu internet.";
+  }
+  if (code.endsWith("failed-precondition")) return "Falta una configuración en el servidor (índice de Firestore).";
+  return "Ocurrió un error inesperado.";
 }
 
 // ---------------------------------------------------------------------
